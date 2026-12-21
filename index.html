@@ -1287,6 +1287,7 @@ body { font-size: 17px; line-height: 1.85; }
 
 
 
+
 <script>/* مشوار مشترك — بيانات المحافظات والمناطق (إحداثيات تقريبية لحساب المسافة التقديرية) */
 window.GOVS = [
 ["cairo","القاهرة",[["وسط البلد",30.0444,31.2357],["مدينة نصر",30.0511,31.3656],["مصر الجديدة",30.0911,31.3420],["المعادي",29.9602,31.2569],["الزمالك",30.0600,31.2200],["المقطم",30.0100,31.3000],["حلوان",29.8414,31.3008],["التجمع الخامس",30.0070,31.4913],["عين شمس",30.1300,31.3100],["المرج",30.1600,31.3300],["شبرا",30.1020,31.2400],["دار السلام",29.9700,31.2600],["السيدة زينب",30.0300,31.2400],["العباسية",30.0700,31.2800]]],
@@ -3048,9 +3049,149 @@ var qrcode = function() {
     return qrcode;
 }));
 ;
+/* مشوار مشترك — طبقة السحابة (Supabase) — تكميلية: التطبيق يشتغل بدونها */
+(function () {
+  const URL = "https://jkqdjcfspjaljhyddwhe.supabase.co";
+  const KEY = "sb_publishable__m6m0D2qLpNg87MRKh8iMg_NipXvBm3";
+  const SKEY = "mashwar.cloud";
+
+  const read = () => { try { return JSON.parse(localStorage.getItem(SKEY)) || null; } catch (e) { return null; } };
+  const write = v => { try { localStorage.setItem(SKEY, JSON.stringify(v)); } catch (e) { } };
+
+  const emailFor = phone => String(phone || "").replace(/\D/g, "") + "@mashwar.app";
+
+  async function api(path, opts) {
+    const o = opts || {};
+    const headers = Object.assign({ "apikey": KEY, "Content-Type": "application/json" }, o.headers || {});
+    const s = read();
+    if (s && s.access_token) headers["Authorization"] = "Bearer " + s.access_token;
+    const res = await fetch(URL + path, Object.assign({}, o, { headers }));
+    const text = await res.text();
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch (e) { body = { raw: text }; }
+    if (!res.ok) {
+      const msg = (body && (body.error_description || body.msg || body.message || body.hint)) || ("HTTP " + res.status);
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
+    }
+    return body;
+  }
+
+  function saveSession(j) {
+    if (!j || !j.access_token) return null;
+    const s = {
+      access_token: j.access_token,
+      refresh_token: j.refresh_token,
+      expires_at: Date.now() + (Number(j.expires_in || 3600) * 1000) - 60000,
+      user_id: (j.user && j.user.id) || (read() || {}).user_id || null
+    };
+    write(s);
+    return s;
+  }
+
+  async function refresh() {
+    const s = read();
+    if (!s || !s.refresh_token) throw new Error("لا توجد جلسة");
+    const j = await api("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: JSON.stringify({ refresh_token: s.refresh_token }) });
+    return saveSession(j);
+  }
+
+  async function ensure() {
+    const s = read();
+    if (!s) throw new Error("لا توجد جلسة");
+    if (s.expires_at && Date.now() > s.expires_at) { try { await refresh(); } catch (e) { } }
+    return read();
+  }
+
+  async function signup(phone, password, name, gender, role) {
+    const j = await api("/auth/v1/signup", { method: "POST", body: JSON.stringify({ email: emailFor(phone), password: password, data: { phone: phone, name: name } }) });
+    const s = saveSession(j);
+    if (!s || !s.access_token) return { pending: true };
+    if (s.user_id) {
+      await api("/rest/v1/profiles", {
+        method: "POST",
+        headers: { "Prefer": "resolution=merge-duplicates" },
+        body: JSON.stringify([{ id: s.user_id, name: name || "", phone: phone, role: role || "rider", gender: gender || "m" }])
+      }).catch(() => { });
+    }
+    return { ok: true, user_id: s.user_id };
+  }
+
+  async function login(phone, password) {
+    const j = await api("/auth/v1/token?grant_type=password", { method: "POST", body: JSON.stringify({ email: emailFor(phone), password: password }) });
+    const s = saveSession(j);
+    return { ok: true, user_id: s && s.user_id };
+  }
+
+  function tripRow(t, uid) {
+    return {
+      id: t.id, user_id: uid || null, name: t.name || "", phone: t.phone || "",
+      from_gov: t.fromGov || null, from_area: t.fromArea || null,
+      to_gov: t.toGov || null, to_area: t.toArea || null,
+      date: t.date || null, time: t.time || null, seats: Number(t.seats) || 2,
+      note: t.note || "", role: t.role || "rider", women_only: !!t.womenOnly,
+      repeat: t.repeat || "once", empty_return: !!t.emptyReturn,
+      prefs: t.prefs || [], for_name: t.forName || "", for_phone: t.forPhone || "",
+      booked_by: t.bookedBy || "", status: t.status || "open",
+      arrived_at: t.arrivedAt || null, last_pos: t.lastPos || null, est: t.est || null,
+      created_at: t.createdAt || Date.now()
+    };
+  }
+
+  async function pushTrip(trip) {
+    const s = await ensure();
+    const uid = s && s.user_id;
+    if (!uid) throw new Error("لا توجد جلسة");
+    await api("/rest/v1/trips?on_conflict=id", {
+      method: "POST",
+      headers: { "Prefer": "resolution=merge-duplicates" },
+      body: JSON.stringify([tripRow(trip, uid)])
+    });
+    return true;
+  }
+
+  async function pullTrips() {
+    const s = await ensure();
+    const rows = await api("/rest/v1/trips?select=*&order=created_at.desc&limit=200", { method: "GET" });
+    return (rows || []).map(r => ({
+      id: r.id, fromGov: r.from_gov, fromArea: r.from_area, toGov: r.to_gov, toArea: r.to_area,
+      date: r.date, time: r.time, seats: r.seats, note: r.note, name: r.name, phone: r.phone,
+      role: r.role, womenOnly: r.women_only, repeat: r.repeat, emptyReturn: r.empty_return,
+      prefs: r.prefs || [], forName: r.for_name, forPhone: r.for_phone, bookedBy: r.booked_by,
+      status: r.status, arrivedAt: r.arrived_at, lastPos: r.last_pos, est: r.est, createdAt: r.created_at,
+      byUser: r.user_id, fromCloud: true
+    }));
+  }
+
+  async function updateTrip(id, patch) {
+    await ensure();
+    const map = { status: "status", arrivedAt: "arrived_at", lastPos: "last_pos", est: "est" };
+    const row = {};
+    Object.keys(patch || {}).forEach(k => { if (map[k]) row[map[k]] = patch[k]; });
+    if (!Object.keys(row).length) return false;
+    await api("/rest/v1/trips?id=eq." + encodeURIComponent(id), {
+      method: "PATCH",
+      headers: { "Prefer": "return=minimal" },
+      body: JSON.stringify(row)
+    });
+    return true;
+  }
+
+  async function status() {
+    const s = read();
+    if (!s) return { connected: false, reason: "لا يوجد حساب سحابي بعد" };
+    try { await ensure(); return { connected: true, user_id: (read() || {}).user_id }; }
+    catch (e) { return { connected: false, reason: e.message }; }
+  }
+
+  window.Cloud = { signup, login, pushTrip, pullTrips, updateTrip, status, session: read, emailFor };
+})();
+
+;
 /* مشوار مشترك — طبقة البيانات (محلية الآن، وجاهزة للربط بـ Supabase لاحقًا) */
 (function () {
-  const K = { profile: "mashwar.profile", trips: "mashwar.trips", drivers: "mashwar.drivers", ratings: "mashwar.ratings", bookings: "mashwar.bookings", reports: "mashwar.reports", vouches: "mashwar.vouches", recs: "mashwar.recs", queue: "mashwar.queue", msgs: "mashwar.msgs", favs: "mashwar.favs", mods: "mashwar.mods", offers: "mashwar.offers" };
+  const K = { cloudState: "mashwar.cloudState", cloudQueue: "mashwar.cloudQueue", profile: "mashwar.profile", trips: "mashwar.trips", drivers: "mashwar.drivers", ratings: "mashwar.ratings", bookings: "mashwar.bookings", reports: "mashwar.reports", vouches: "mashwar.vouches", recs: "mashwar.recs", queue: "mashwar.queue", msgs: "mashwar.msgs", favs: "mashwar.favs", mods: "mashwar.mods", offers: "mashwar.offers" };
   const KA = { users: "mashwar.users", session: "mashwar.session" };
 
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
@@ -3120,6 +3261,10 @@ var qrcode = function() {
       const trip = Object.assign({ id: uid("trip"), createdAt: Date.now(), status: "open", role: "rider", womenOnly: false, repeat: "once", arrivedAt: null }, t);
       trip.est = estimate(trip);
       const all = Store.trips(); all.unshift(trip); write(K.trips, all);
+      if (window.Cloud) {
+        Cloud.pushTrip(trip).then(() => write(K.cloudState, { at: Date.now(), ok: true }))
+          .catch(e => { const q = read(K.cloudQueue, []); q.push({ id: trip.id, at: Date.now(), err: e.message }); write(K.cloudQueue, q.slice(-30)); });
+      }
       Store.addPoints(10, "نشر رحلة");
       return trip;
     },
@@ -3139,6 +3284,18 @@ var qrcode = function() {
       all[i] = Object.assign(all[i], patch);
       write(K.offers, all);
       return all[i];
+    },
+    cloudState() { return read(K.cloudState, null); },
+    cloudQueue() { return read(K.cloudQueue, []); },
+    async syncCloud() {
+      if (!window.Cloud) return { ok: false, err: "غير متاح" };
+      const rows = await Cloud.pullTrips();
+      const local = Store.trips();
+      const byId = new Map(local.map(t => [t.id, t]));
+      let added = 0;
+      rows.forEach(r => { if (!byId.has(r.id)) { byId.set(r.id, r); added++; } });
+      write(K.trips, [...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+      return { ok: true, added, total: byId.size };
     },
     updateTrip(id, patch) {
       const all = Store.trips().map(t => t.id === id ? Object.assign({}, t, patch) : t);
@@ -3301,7 +3458,13 @@ var qrcode = function() {
         emergency: "", points: 0, ledger: []
       };
       const all = Auth.users(); all.push(user); Auth.saveUsers(all);
-      return Auth._start(user);
+      const started = Auth._start(user);
+      if (window.Cloud) {
+        Cloud.signup(phone, d.password, name, user.gender, user.role)
+          .then(r => { if (r && r.ok) write(K.cloudState, { at: Date.now(), ok: true }); })
+          .catch(e => { write(K.cloudState, { at: Date.now(), ok: false, err: e.message }); });
+      }
+      return started;
     },
     async login(d) {
       const phone = Auth.normPhone(d.phone);
@@ -5067,6 +5230,14 @@ var qrcode = function() {
     const max = Math.max(1, ...weeks);
     const total = spend + bookSpend;
     return `<div class="card" style="margin-top:12px">
+        <div class="row-between">
+          <div class="grow"><b style="font-size:15px">قاعدة البيانات</b>
+            <div class="tiny" id="cloudTxt" style="margin-top:4px">جارٍ الفحص…</div></div>
+          <button class="btn btn-ghost btn-sm" id="cloudSync" style="flex:none">مزامنة</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
       <div class="row-between"><div><div class="tiny">تقرير الشهر</div>
         <div style="font-size:22px;font-weight:800;letter-spacing:-.4px">${num(total)} <span style="font-size:12px;font-weight:600">جنيه مصروفات انتقال</span></div></div>
         <span class="pill-ok">${icon("check", 11)} وفّرت ${num(saved)}</span></div>
@@ -5162,6 +5333,23 @@ var qrcode = function() {
         voice: $("#pvoice").querySelector(".on").dataset.v === "1"
       });
       toast("تم الحفظ"); viewMe();
+    };
+    const ct = $("#cloudTxt");
+    if (ct && window.Cloud) {
+      Cloud.status().then(st => {
+        const q = Store.cloudQueue().length;
+        ct.textContent = st.connected ? ("متصل — الرحلات تُحفظ على السيرفر" + (q ? " (في " + num(q) + " رحلة بانتظار المزامنة)" : "")) : ("غير متصل: " + st.reason);
+      }).catch(() => { ct.textContent = "تعذّر فحص الاتصال"; });
+    }
+    const cs = $("#cloudSync");
+    if (cs) cs.onclick = async () => {
+      cs.disabled = true; ct.textContent = "جارٍ المزامنة…";
+      try {
+        const r = await Store.syncCloud();
+        ct.textContent = "تمت المزامنة — أُضيفت " + num(r.added) + " رحلة";
+        toast("تمت المزامنة");
+      } catch (e) { ct.textContent = "فشلت المزامنة: " + e.message; }
+      cs.disabled = false;
     };
     $("#wipe").onclick = () => { if (confirm("تحذف كل المشاوير والبيانات من الجهاز؟")) { Store.clearAll(); toast("تم الحذف"); location.hash = "#/"; route(); } };
     $("#logout").onclick = () => { Auth.logout(); location.hash = "#/"; route(); };
