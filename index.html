@@ -3213,6 +3213,7 @@ var qrcode = function() {
     const tb = bearing(a, b);
     return (list || Store.trips())
       .filter(t => t.id !== trip.id && t.status === "open")
+      .filter(t => !trip.womenOnly || t.womenOnly || t.gender === "f")
       .map(t => {
         const ta = area(t.fromGov, t.fromArea), tdrop = area(t.toGov, t.toArea);
         const nearPick = km(a, ta), nearDrop = km(b, tdrop);
@@ -4096,7 +4097,7 @@ var qrcode = function() {
         fromGov: fgov.value, fromArea: farea.value, toGov: tgov.value, toArea: tarea.value,
         date: $("#date").value || todayISO(), time: $("#time").value || nowHM(),
         seats: Number($("#seats").value), note: $("#note").value.trim(), service,
-        name, phone, role, womenOnly: women, repeat: $("#repeat").value, emptyReturn, prefs,
+        name, phone, role, womenOnly: women, gender: P().gender, repeat: $("#repeat").value, emptyReturn, prefs,
         byUser: (Auth.current() || {}).id || null, forName, forPhone, bookedBy: forOther ? name : ""
       };
       Store.saveProfile({ gov: fgov.value });
@@ -4647,7 +4648,8 @@ var qrcode = function() {
       <div class="sec-head"><h2>${secIco("car", "ok")}خطوط مسجّلة</h2><span class="tiny">${num(sorted.length)}</span></div>
       ${sorted.length ? sorted.map(driverCard).join("") : `<div class="card"><div class="empty" style="padding:24px 8px">${icon("car", 36)}<b>لا توجد خطوط بعد</b><span>سيظهر هنا أول سائق يسجّل خطه.</span></div></div>`}
 
-      <div class="sec-head"><h2>${secIco("me", "gold")}سجّل خطك كسائق</h2></div>
+      <div class="sec-head"><h2>${secIco("me", "gold")}سجّل خطك — سائق أو سائقة</h2></div>
+      <p class="tiny" style="margin:0 2px 8px">للسائقات قسم خاص داخل نفس النموذج: اختاري «سائقة» ثم «موتوسيكل» لو كانت الخدمة موتوسيكل. التحقق إجباري للجميع (بطاقة + صورة + أرقام).</p>
       <div class="card">
         <div class="row" style="gap:12px">
           <div class="avatar drv-av" id="dav">${icon("me", 22)}</div>
@@ -4666,6 +4668,10 @@ var qrcode = function() {
         </div>
         <div class="field"><label>أنا</label>
           <div class="seg" id="dgender"><button data-g="m" class="on">سائق</button><button data-g="f">سائقة</button></div>
+        </div>
+        <div class="field"><label>نوع الخدمة</label>
+          <div class="seg" id="dservice"><button type="button" data-s="car" class="on">سيارة</button><button type="button" data-s="moto">موتوسيكل</button></div>
+          <p class="tiny" style="margin-top:6px">السائقات على الموتوسيكل يظهرن فقط للراكبات اللاتي يخترن «سائقات فقط».</p>
         </div>
         <div class="field"><label>خطي — من</label>
           <div class="grid2">
@@ -4722,6 +4728,13 @@ var qrcode = function() {
       dd.textContent = "تم استخدام البطاقة التجريبية ✓";
       $("#dpreview").innerHTML = `<div class="id-prev"><img src="${idPhoto}" alt=""><span class="tiny">بطاقة تجريبية — لا بيانات حقيقية.</span></div>`;
     };
+    const dsv = $("#dservice");
+    if (dsv) dsv.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      [...dsv.querySelectorAll("button")].forEach(x => x.classList.toggle("on", x === b));
+      const carField = $("#dcar");
+      if (carField && b.dataset.s === "moto") carField.placeholder = "نوع الموتوسيكل (مثال: هوندا ١٢٥)";
+    };
     $("#davatar").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       try {
@@ -4755,7 +4768,9 @@ var qrcode = function() {
         name, phone: ph1, whatsapp: ph2 || ph1, photo: avatar,
         car: $("#dcar").value.trim(), plate: $("#dplate").value.trim(),
         idType: $("#dtype").value, idNumber: idNum, idPhoto,
-        gender: $("#dgender").querySelector(".on").dataset.g, status: "pending",
+        gender: $("#dgender").querySelector(".on").dataset.g,
+        service: ($("#dservice") && $("#dservice").querySelector(".on") ? $("#dservice").querySelector(".on").dataset.s : "car"),
+        womenOnly: $("#dgender").querySelector(".on").dataset.g === "f", status: "pending",
         userId: (Auth.current() || {}).id || null,
         line: { fromGov: lfgov.value, fromArea: lfarea.value, toGov: ltgov.value, toArea: ltarea.value, time: $("#ltime").value, days: $("#ldays").value }
       });
