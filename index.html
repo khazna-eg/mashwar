@@ -3556,8 +3556,8 @@ var qrcode = function() {
           <select class="input" id="seats"><option value="2">2 (أنا وشخص آخر)</option><option value="3">3</option><option value="4">4</option></select>
         </div>
         <div class="field"><label>نوع الرحلة</label>
-          <div class="seg" id="women"><button data-w="0" class="on">عادي — للجميع</button><button data-w="1">نساء فقط</button></div>
-          <p class="tiny" style="margin-top:6px">«نساء فقط» تعني سائقة وراكبات فقط. اختياري تماماً.</p>
+          <div class="seg" id="women"><button data-w="0" class="${(P().gender === "f") ? "" : "on"}">عادي — للجميع</button><button data-w="1" class="${(P().gender === "f") ? "on" : ""}">نساء فقط</button></div>
+          <p class="tiny" style="margin-top:6px">«نساء فقط» تعني سائقة وراكبات فقط. ${P().gender === "f" ? "مفعّل افتراضياً لحسابك لحماية النساء، ويمكنك تعديله." : "خيار متاح لكل المستخدمات."}</p>
         </div>
         <div class="field" id="emptyWrap" style="display:none"><label>عائد فارغاً؟</label>
           <div class="seg" id="emptyseg"><button data-e="0" class="on">لا</button><button data-e="1">نعم — اعرض المقاعد بسعر أقل</button></div>
@@ -3605,7 +3605,7 @@ var qrcode = function() {
       <p class="tiny" style="text-align:center;margin-top:10px">بالنشر أنت توافق على ظهور الرحلة للمستخدمين في المحافظة نفسها.</p>
     `, { title: "رحلة جديدة", sub: "من / إلى / متى", active: "#/new", noFab: true });
 
-    let role = "rider", women = false, emptyReturn = false;
+    let role = "rider", women = (P().gender === "f"), emptyReturn = false;
     let prefs = [];
     $("#prefwrap").onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -3842,6 +3842,16 @@ var qrcode = function() {
           <div class="grow"><b>التقييم بعد الرحلة</b><small>ساعد الآخرين على معرفة السائقين الجيدين</small></div>
           <button class="btn btn-ghost btn-sm" id="rateBtn">قيّم</button>
         </div>
+        <div class="list-item">
+          <div style="color:var(--danger)">${icon("pin", 20)}</div>
+          <div class="grow"><b>أرسل موقعي إلى عائلتي</b><small>بضغطة واحدة، دون كتابة</small></div>
+          <button class="btn btn-soft btn-sm" id="sendLoc">أرسل</button>
+        </div>
+        <div class="list-item">
+          <div style="color:var(--danger)">${icon("flag", 20)}</div>
+          <div class="grow"><b>الإبلاغ عن تحرش</b><small>يوقف الحساب فوراً للمراجعة</small></div>
+          <button class="btn btn-sm" id="harass" style="background:var(--danger-soft);color:var(--danger)">بلّغ</button>
+        </div>
         <div class="list-item" style="padding-bottom:0">
           <div style="color:var(--danger)">${icon("shield", 20)}</div>
           <div class="grow"><b>هل هناك ما يقلقك؟</b><small>زر الطوارئ في أي وقت</small></div>
@@ -3918,6 +3928,31 @@ var qrcode = function() {
     };
 
     $("#verifyCar").onclick = () => verifySheet(carCode(t));
+    const sl = $("#sendLoc");
+    if (sl) sl.onclick = () => {
+      const tel = P().emergency;
+      if (!tel) { toast("حدّد رقم طوارئ العائلة أولاً"); location.hash = "#/me"; return; }
+      if (!navigator.geolocation) return toast("الجهاز لا يدعم تحديد الموقع");
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const lat = pos.coords.latitude.toFixed(5), lon = pos.coords.longitude.toFixed(5);
+          Store.updateTrip(t.id, { lastPos: { lat, lon, ts: Date.now() } });
+          const txt = "أنا في رحلة عبر مشوار مشترك — " + t.fromArea + " إلى " + t.toArea + ". موقعي الآن: https://maps.google.com/?q=" + lat + "," + lon;
+          location.href = "https://wa.me/" + waPhone(tel) + "?text=" + encodeURIComponent(txt);
+        },
+        () => toast("تعذّر تحديد موقعك — تحقق من إذن الموقع"),
+        { timeout: 8000 }
+      );
+    };
+    const hb = $("#harass");
+    if (hb) hb.onclick = () => {
+      if (!confirm("سيتم إيقاف حساب السائق للمراجعة فوراً وإرسال بلاغ. متابعة؟")) return;
+      Store.addReport({ lineId: null, route: t.fromArea + " → " + t.toArea, fair: (t.est && t.est.per) || 0, asked: 0, driver: t.name, plate: "", note: "بلاغ تحرش", kind: "harass", by: P().name });
+      const drv = Store.drivers().find(d => d.phone === t.phone);
+      if (drv) Store.updateDriver(drv.id, { status: "suspended" });
+      toast("تم إرسال البلاغ وإيقاف الحساب للمراجعة");
+      speak("تم إرسال البلاغ وإيقاف الحساب للمراجعة");
+    };
     $("#sharePos").onclick = () => {
       if (!navigator.geolocation) return toast("الجهاز لا يدعم تحديد الموقع");
       toast("جارٍ تحديد موقعك…");
@@ -4086,6 +4121,8 @@ var qrcode = function() {
               <button class="dc vouch" data-vouch="${esc(d.id)}">${icon("star", 12)}أرشّحه</button>
             </div>
             ${vouchCount(d.id) ? `<div class="tiny" style="margin-top:6px;color:var(--ok);font-weight:600">${icon("check", 12)} موثوق من ${num(vouchCount(d.id))} من الناس</div>` : ""}
+            ${d.status !== "verified" ? `<div class="tiny" style="margin-top:4px;color:var(--ink-3)">لا يقبل طلبات «نساء فقط» قبل التوثيق.</div>` : ""}
+            ${d.status === "suspended" ? `<div class="tiny" style="margin-top:4px;color:var(--danger)">الحساب موقوف للمراجعة.</div>` : ""}
           </div>
         </div>
         ${badge}
