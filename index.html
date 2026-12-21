@@ -3684,9 +3684,9 @@ var qrcode = function() {
       <div class="home-map"><div id="homemap" style="height:100%"></div></div>
 
       <div class="where-card">
-        <button class="where-row" id="goNew">${icon("pin", 20)}<span>إلى أين؟</span></button>
+        <button class="where-row" id="goNew">${icon("pin", 20)}<span>${g("إلى أين؟", "إلى أين؟")}</span></button>
         <div class="tiny" id="curLoc" style="margin:2px 2px 10px">${P().curArea ? "موقعك الحالي: " + esc(P().curArea) : "جارٍ تحديد موقعك…"}</div>
-        <button class="btn-main" id="goNew2">اطلب رحلة</button>
+        <button class="btn-main" id="goNew2">${g("اطلب رحلة", "اطلبي رحلة")}</button>
       </div>
 
       ${up ? `<div class="reminder" style="margin-top:14px">${icon("clock", 18)}<div><b>رحلتك المتكررة بعد ${num(Math.max(0, Math.round((up.d - new Date()) / 60000)))} دقيقة</b><span>${esc(up.t.fromArea)} إلى ${esc(up.t.toArea)} • ${esc(up.t.time)}</span></div><a class="btn btn-ghost btn-sm" href="#/trip/${esc(up.t.id)}">فتح</a></div>` : ""}
@@ -3940,9 +3940,9 @@ var qrcode = function() {
 
       <div class="card voice" style="margin-top:14px">
         <div class="row-between">
-          <div><b style="font-size:14px">تحدّث برحلتك</b>
+          <div><b style="font-size:14px">${g("تحدّث برحلتك", "تحدّثي برحلتك")}</b>
             <div class="tiny">مثال: «من مدينة نصر إلى المعادي غداً صباحاً»</div></div>
-          <button class="btn btn-soft btn-sm" id="mic" style="flex:none">${icon("mic", 18)} تحدّث</button>
+          <button class="btn btn-soft btn-sm" id="mic" style="flex:none">${icon("mic", 18)} ${g("تحدّث", "تحدّثي")}</button>
         </div>
         <p class="tiny" id="vres" style="margin-top:8px"></p>
       </div>
@@ -4027,7 +4027,7 @@ var qrcode = function() {
         <p class="tiny" style="margin-top:10px">ستنشر بهذا الاسم، ويظهر رقمك لمن يسير في الاتجاه ذاته فقط.</p>
       </div>
 
-      <button class="btn btn-primary btn-block" id="publish" style="margin-top:14px">انشر الرحلة</button>
+      <button class="btn btn-primary btn-block" id="publish" style="margin-top:14px">${g("انشر الرحلة", "انشري الرحلة")}</button>
       <p class="tiny" style="text-align:center;margin-top:10px">بالنشر أنت توافق على ظهور الرحلة للمستخدمين في المحافظة نفسها.</p>
     `, { title: "رحلة جديدة", sub: "من / إلى / متى", active: "#/new", noFab: true });
 
@@ -5040,13 +5040,13 @@ var qrcode = function() {
           <a href="tel:123"><b>123</b>إسعاف</a>
           <a href="tel:180"><b>180</b>مطافئ</a>
         </div>
-        ${p.emergency ? `<a class="btn btn-danger btn-block" style="margin-top:12px" href="tel:${esc(p.emergency)}">${icon("phone", 17)} اتصل بعائلتك</a>` : `<a class="btn btn-ghost btn-block" style="margin-top:12px" href="#/me">حدّد رقم طوارئ العائلة</a>`}
+        ${p.emergency ? `<a class="btn btn-danger btn-block" style="margin-top:12px" href="tel:${esc(p.emergency)}">${icon("phone", 17)} اتصل بعائلتك</a>` : `<a class="btn btn-ghost btn-block" style="margin-top:12px" href="#/me">${g("حدّد رقم طوارئ العائلة", "حدّدي رقم طوارئ العائلة")}</a>`}
       </div>
 
       <div class="card" style="margin-top:12px">
         <div class="row" style="gap:10px"><b style="font-size:15px">اطلبي من عائلتك تتصل بك</b></div>
         <p class="tiny" style="margin:6px 0 12px">بضغطة واحدة تروح رسالة واتساب لرقم عائلتك مكتوب فيها «اتصل بي الآن» ومعاها موقعك، فيتصلوا بك فعلاً.</p>
-        <button class="btn btn-soft btn-block" id="callMe">اطلبي منهم يتصلوا بي</button>
+        <button class="btn btn-soft btn-block" id="callMe">${g("اطلب منهم يتصلوا بك", "اطلبي منهم يتصلوا بي")}</button>
         ${p.emergency ? "" : `<p class="tiny" style="margin-top:8px;color:var(--danger)">لا يوجد رقم طوارئ للعائلة — <a href="#/me">أضفه من حسابي</a>.</p>`}
       </div>
 
@@ -5251,6 +5251,10 @@ var qrcode = function() {
               <div class="seg" id="arole"><button data-r="rider" class="on">راكب</button><button data-r="driver">سائق</button></div>
             </div>
             <div class="field"><label>الاسم</label><input class="input" id="aname" placeholder="الاسم كما تحب أن يظهر" autocomplete="name"></div>
+            <div class="field"><label>أنت</label>
+              <div class="seg" id="agender"><button type="button" data-g="m">ولد</button><button type="button" data-g="f" class="on">بنت</button></div>
+              <p class="tiny" style="margin-top:6px">الاختيار بيغيّر صيغة الكلام في التطبيق (اطلب/اطلبي)، وبيعمل «نساء فقط» مفعّلاً افتراضيًا للحسابات النسائية.</p>
+            </div>
             <div class="field"><label>رقم الموبايل</label><input class="input" id="aphone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel"></div>
             <div class="field"><label>كلمة السر</label><input class="input" id="apass" type="password" placeholder="٦ أحرف أو أرقام على الأقل" autocomplete="new-password"></div>
             <div class="field"><label>تأكيد كلمة السر</label><input class="input" id="apass2" type="password" placeholder="أعد كتابتها" autocomplete="new-password"></div>
@@ -5338,13 +5342,16 @@ var qrcode = function() {
             if (!sPhoto) throw new Error("ارفع صورة البطاقة");
             if (!$("#snum").value.trim()) throw new Error("أدخل رقم البطاقة");
           }
-          const u = await Auth.signup({ name, phone, password: pass, role });
+          const gsel = $("#agender") ? $("#agender").querySelector(".on") : null;
+          const gender = gsel ? gsel.dataset.g : "f";
+          const u = await Auth.signup({ name, phone, password: pass, role, gender });
+          Store.saveProfile({ gender: gender });
           if (role === "driver") {
             Store.addDriver({
               name, phone: $("#sphone").value.trim() || u.phone, whatsapp: $("#swa").value.trim() || u.phone,
               photo: sAvatar, car: $("#scar").value.trim(), plate: $("#splate").value.trim(),
               idType: $("#stype").value, idNumber: $("#snum").value.trim(), idPhoto: sPhoto,
-              gender: "m", status: "pending", userId: u.id,
+              gender: ($("#agender") && $("#agender").querySelector(".on") ? $("#agender").querySelector(".on").dataset.g : "m"), status: "pending", userId: u.id,
               line: { fromGov: "cairo", fromArea: "وسط البلد", toGov: "cairo", toArea: "مدينة نصر", time: "07:30", days: "daily" }
             });
           }
@@ -5752,6 +5759,11 @@ var qrcode = function() {
   window.addEventListener("hashchange", route);
   setTimeout(() => { try { scheduleReminders(); } catch (e) { } }, 2500);
   document.addEventListener("click", e => {
+    const gb = e.target.closest("#agender button");
+    if (gb) {
+      [...gb.parentElement.querySelectorAll("button")].forEach(x => x.classList.toggle("on", x === gb));
+      return;
+    }
     const b = e.target.closest("#sosBtn,[data-sos]");
     if (!b) return;
     e.preventDefault();
