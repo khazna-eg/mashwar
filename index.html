@@ -3378,6 +3378,59 @@ var qrcode = function() {
     };
     toast("تنبيه: الرحلة ابتعدت عن المسار المتوقع");
   }
+  function approxAddress(lat, lon) {
+    const gov = P().gov || "cairo";
+    const g = GOVS.find(x => x[0] === gov);
+    const list = (g && g[2]) || [];
+    let best = "", bd = 1e9;
+    list.forEach(a => {
+      if (a[1] == null) return;
+      const d = distKm({ lat, lon }, { lat: a[1], lon: a[2] });
+      if (d < bd) { bd = d; best = a[0]; }
+    });
+    return (best ? best + "، " : "") + govName(gov);
+  }
+  function sosOverlay(addr, lat, lon, nums, body) {
+    const old = document.getElementById("sosOverlay");
+    if (old) old.remove();
+    const box = document.createElement("div");
+    box.id = "sosOverlay";
+    box.style.cssText = "position:fixed;inset:0;z-index:200;background:rgba(12,8,8,.86);display:flex;align-items:flex-end;justify-content:center;padding:16px";
+    box.innerHTML = `<div style="background:var(--surface);color:var(--ink);border-radius:22px;padding:20px;width:100%;max-width:430px">
+      <div style="display:flex;align-items:center;gap:10px;color:var(--danger)"><b style="font-size:19px">تم فتح الاتصال بالشرطة ١٢٢</b></div>
+      <p style="font-size:14px;margin:10px 0 6px;line-height:1.7">وتم تجهيز رسالة فيها موقعك وعنوانك التقريبي <b>${esc(addr)}</b> إلى ١٢٢${P().emergency ? " ورقم عائلتك" : ""}.</p>
+      ${lat ? `<a class="btn btn-ghost btn-block" href="https://maps.google.com/?q=${lat},${lon}" target="_blank" rel="noopener" style="margin-bottom:8px">اعرض موقعك</a>` : `<p class="tiny" style="color:var(--danger)">لم نتمكن من قراءة موقعك — افتح الموقع من الإعدادات لو ممكن.</p>`}
+      <button class="btn btn-danger btn-block" id="sosSms">أرسل الرسالة الآن</button>
+      <button class="btn btn-ghost btn-block" id="sosClose" style="margin-top:8px">إغلاق</button>
+      <p class="tiny" style="margin-top:12px;line-height:1.6">ملحوظة صريحة: المتصفح لا يستطيع الاتصال أو الإرسال من تلقاء نفسه بدون لمسة من صاحب التليفون — هذا قيد في نظام الموبايل نفسه. التطبيق يفتح الاتصال ويجهّز الرسالة في نفس اللحظة بلمسة واحدة، وهذا أقصى ما يمكن.</p>
+    </div>`;
+    document.body.appendChild(box);
+    const smsHref = "sms:" + nums + "?body=" + encodeURIComponent(body);
+    const send = () => { location.href = smsHref; };
+    box.querySelector("#sosSms").onclick = send;
+    box.querySelector("#sosClose").onclick = () => box.remove();
+    setTimeout(send, 1200);
+  }
+  function sosFlow() {
+    const p = P();
+    const build = (lat, lon) => {
+      const addr = lat ? approxAddress(Number(lat), Number(lon)) : govName(p.gov || "cairo");
+      const body = "طوارئ من «مشوار مشترك»: أحتاج مساعدة فوراً." +
+        (lat ? " موقعي: https://maps.google.com/?q=" + lat + "," + lon : "") +
+        " — عنواني التقريبي: " + addr;
+      const nums = "122" + (p.emergency ? "," + p.emergency : "");
+      Store.saveProfile({ lastSOS: { ts: Date.now(), lat, lon, addr } });
+      sosOverlay(addr, lat, lon, nums, body);
+      location.href = "tel:122";
+    };
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        pos => build(pos.coords.latitude.toFixed(5), pos.coords.longitude.toFixed(5)),
+        () => build(null, null), { timeout: 3500 }
+      );
+    } else build(null, null);
+  }
+
   function etaText(t) {
     const e = t.est || Geo.estimate(t);
     const mins = Math.max(5, Math.round((e.km || 5) * 2.4));
@@ -3522,7 +3575,7 @@ var qrcode = function() {
     opts = opts || {};
     document.documentElement.setAttribute("data-theme", P().theme === "dark" ? "dark" : "light");
     const tools = `<div class="row" style="gap:8px">
-        <a class="icon-btn sos-btn" href="#/safety" aria-label="طوارئ">SOS</a>
+        <button class="icon-btn sos-btn" id="sosBtn" type="button" aria-label="طوارئ">SOS</button>
         <button class="icon-btn" id="theme" aria-label="الوضع الليلي">${icon(P().theme === "dark" ? "sun" : "moon", 19)}</button>
       </div>`;
     const head = opts.bare ? "" : `
@@ -3575,10 +3628,12 @@ var qrcode = function() {
 
       <div class="where-card">
         <button class="where-row" id="goNew">${icon("pin", 20)}<span>إلى أين؟</span></button>
+        <div class="tiny" id="curLoc" style="margin:2px 2px 10px">${P().curArea ? "موقعك الحالي: " + esc(P().curArea) : "جارٍ تحديد موقعك…"}</div>
         <button class="btn-main" id="goNew2">اطلب رحلة</button>
       </div>
 
       ${up ? `<div class="reminder" style="margin-top:14px">${icon("clock", 18)}<div><b>رحلتك المتكررة بعد ${num(Math.max(0, Math.round((up.d - new Date()) / 60000)))} دقيقة</b><span>${esc(up.t.fromArea)} إلى ${esc(up.t.toArea)} • ${esc(up.t.time)}</span></div><a class="btn btn-ghost btn-sm" href="#/trip/${esc(up.t.id)}">فتح</a></div>` : ""}
+      ${P().geoDenied ? `<div class="reminder" style="margin-top:14px">${icon("pin", 18)}<div><b>الموقع متوقف</b><span>شغّلي الموقع لنعرف مكانك ونقترح أقرب نقطة.</span></div><button class="btn btn-ghost btn-sm" id="allowGeo">فعّلي الموقع</button></div>` : ""}
 
       <div class="section-title">رحلات قريبة في ${esc(govName(gov))}</div>
       ${near.length ? near.map(tripRow).join("") : `<p class="tiny" style="padding:14px 2px">لا توجد رحلات بعد.</p>`}
@@ -3605,12 +3660,24 @@ var qrcode = function() {
       const c = g0 && g0[2][0] ? { lat: g0[2][0][1], lon: g0[2][0][2] } : { lat: 30.0444, lon: 31.2357 };
       liveMap = initMap("homemap", c.lat, c.lon, 12);
       if (liveMap && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(p => {
+        const here = () => navigator.geolocation.getCurrentPosition(p => {
+          const lat = p.coords.latitude, lon = p.coords.longitude;
+          const area = approxAddress(lat, lon).split("،")[0];
+          Store.saveProfile({ curPos: { lat: lat.toFixed(5), lon: lon.toFixed(5), ts: Date.now() }, curArea: area, geoDenied: false });
+          const t2 = $("#curLoc");
+          if (t2) t2.textContent = "موقعك الحالي: " + area;
           if (!liveMap) return;
-          if (!liveMarker) liveMarker = pin(liveMap, p.coords.latitude, p.coords.longitude, "#1D4ED8", "موقعك");
-          else liveMarker.setLatLng([p.coords.latitude, p.coords.longitude]);
-          liveMap.setView([p.coords.latitude, p.coords.longitude], 14);
-        }, () => { }, { timeout: 8000 });
+          if (!liveMarker) liveMarker = pin(liveMap, lat, lon, "#1D4ED8", "موقعك");
+          else liveMarker.setLatLng([lat, lon]);
+          liveMap.setView([lat, lon], 14);
+        }, () => {
+          Store.saveProfile({ geoDenied: true });
+          const t2 = $("#curLoc");
+          if (t2) t2.textContent = "الموقع متوقف — فعّلي الموقع من الزر فوق";
+        }, { timeout: 8000, enableHighAccuracy: true });
+        here();
+        const ag = $("#allowGeo");
+        if (ag) ag.onclick = () => { toast("جارٍ طلب إذن الموقع…"); here(); };
       }
     }
   }
@@ -3766,6 +3833,9 @@ var qrcode = function() {
           <button data-role="driver">سائق — لديّ سيارة</button>
         </div>
 
+        <div class="field"><label>موقعي</label>
+          <button class="btn btn-ghost btn-block" type="button" id="useCur">${icon("pin", 16)} استخدم موقعي الحالي${p.curArea ? " — " + esc(p.curArea) : ""}</button>
+        </div>
         <div class="field"><label>من</label>
           <div class="grid2">
             <select class="input" id="fgov">${GOVS.map(gv => `<option value="${gv[0]}" ${gv[0] === fg ? "selected" : ""}>${esc(gv[1])}</option>`).join("")}</select>
@@ -3890,6 +3960,21 @@ var qrcode = function() {
         <p class="tiny" style="margin-top:8px">تعريفة ${esc(govName(fgov.value))} — تقديري، والأجرة النهائية تُتفق مع السائق.</p>`;
     }
     fgov.onchange = () => { fillAreas(farea, fgov.value); est(); };
+    function applyCur() {
+      const cur = P().curArea;
+      if (!cur) return false;
+      let govId = null;
+      GOVS.forEach(g => { if (!govId && (g[2] || []).some(x => x[0] === cur)) govId = g[0]; });
+      if (!govId) return false;
+      fgov.value = govId; fillAreas(farea, govId, cur); farea.value = cur; est();
+      return true;
+    }
+    const uc = $("#useCur");
+    if (uc) uc.onclick = () => {
+      if (applyCur()) toast("تم اختيار موقعك الحالي");
+      else toast("لم نعرف منطقتك — اختاريها يدويًا");
+    };
+    applyCur();
     tgov.onchange = () => { fillAreas(tarea, tgov.value); est(); };
     farea.onchange = est; tarea.onchange = est; $("#seats").onchange = est;
     $("#women").onclick = e => {
@@ -4122,7 +4207,7 @@ var qrcode = function() {
         <div class="list-item" style="padding-bottom:0">
           <div style="color:var(--danger)">${icon("shield", 20)}</div>
           <div class="grow"><b>هل هناك ما يقلقك؟</b><small>زر الطوارئ في أي وقت</small></div>
-          <a class="btn btn-sm" style="background:var(--danger-soft);color:var(--danger)" href="#/safety">SOS</a>
+          <button class="btn btn-sm" type="button" data-sos style="background:var(--danger-soft);color:var(--danger)">SOS</button>
         </div>
       </div>
 
@@ -4776,6 +4861,7 @@ var qrcode = function() {
       <div class="card" style="margin-top:14px;background:var(--danger-soft);border-color:rgba(168,41,31,.16)">
         <div class="row" style="gap:10px;color:var(--danger)">${icon("shield", 22)}<b style="font-size:15px">زر الطوارئ</b></div>
         <p class="tiny" style="margin:6px 0 14px">اضغط الرقم المطلوب — يبدأ الاتصال فوراً.</p>
+        <p class="tiny" style="margin:0 0 14px;line-height:1.6">زر SOS في أعلى كل شاشة يعمل بلمسة واحدة: يفتح الاتصال بالشرطة ١٢٢، ويجهّز رسالة فيها موقعك وعنوانك التقريبي إلى ١٢٢ ورقم عائلتك. المتصفح لا يستطيع الاتصال أو الإرسال من تلقاء نفسه بدون لمسة — هذا قيد نظام الموبايل، والتطبيق يفعل الاتصال والتجهيز في نفس اللحظة.</p>
         <div class="big-sos">
           <a href="tel:122"><b>122</b>شرطة</a>
           <a href="tel:123"><b>123</b>إسعاف</a>
@@ -5461,6 +5547,12 @@ var qrcode = function() {
     }
   }
   window.addEventListener("hashchange", route);
+  document.addEventListener("click", e => {
+    const b = e.target.closest("#sosBtn,[data-sos]");
+    if (!b) return;
+    e.preventDefault();
+    sosFlow();
+  });
   route();
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
