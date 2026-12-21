@@ -4080,6 +4080,48 @@ window.STREETS = {"cairo": ["شارع محمود مختار", "شارع عمر �
       }
     });
   }
+  function viewDash() {
+    const p = P();
+    const me = Auth.current() || {};
+    const drv = Store.drivers().find(d => d.phone === p.phone || d.userId === me.id);
+    const myTrips = Store.trips().filter(t => t.phone === p.phone || t.byUser === me.id);
+    const today = todayISO();
+    const doneToday = myTrips.filter(t => t.status === "done" && t.date === today);
+    const earnToday = doneToday.reduce((a, t) => a + Number((t.est && t.est.per) || 0), 0);
+    const done = myTrips.filter(t => t.status === "done").length;
+    const cancelled = myTrips.filter(t => t.status === "cancelled").length;
+    const commit = (done + cancelled) ? Math.round(done / (done + cancelled) * 100) : null;
+    const gov = p.gov || "cairo";
+    const near = Store.trips().filter(t => t.status === "open" && t.fromGov === gov && t.phone !== p.phone).slice(0, 5);
+    render(`
+      <div style="margin-top:12px"><a class="back-btn" href="#/services">${icon("back", 16)} رجوع</a></div>
+      ${drv ? "" : `<div class="note" style="margin-top:12px">${icon("info", 18)}<div>هذه اللوحة تظهر بياناتك أنت. لتظهر كسائقة أو سائق في القوائم، سجّلي خطك من صفحة السائقين.</div></div>`}
+      <div class="svc-grid" style="margin-top:12px">
+        <div class="svc"><span class="svc-ic">${icon("wallet", 22)}</span><b>${num(earnToday)} جنيه</b><small>أرباح اليوم (تقديري)</small></div>
+        <div class="svc"><span class="svc-ic">${icon("check", 22)}</span><b>${commit == null ? "—" : num(commit) + "٪"}</b><small>نسبة الالتزام</small></div>
+        <div class="svc"><span class="svc-ic">${icon("clock", 22)}</span><b>${num(doneToday.length)}</b><small>رحلات انتهت اليوم</small></div>
+        <div class="svc"><span class="svc-ic">${icon("car", 22)}</span><b>${num(near.length)}</b><small>طلبات قريبة الآن</small></div>
+      </div>
+
+      <div class="sec-head"><h2>${secIco("pin", "blue")}طلبات قريبة في ${esc(govName(gov))}</h2></div>
+      ${near.length ? near.map(t => `<a class="trow" href="#/trip/${esc(t.id)}">
+        <span class="tr-main">
+          <span class="tr-title">${esc(t.fromArea)} ← ${esc(t.toArea)}</span>
+          <span class="tr-sub">${esc(shortWhen(t.date, t.time))}${t.womenOnly ? " • نساء فقط" : ""}</span>
+        </span>
+        <span class="tr-price">${(t.est && t.est.per) ? num(t.est.per) + " ج" : ""}<small>للفرد</small></span>
+      </a>`).join("") : `<p class="tiny" style="padding:12px 2px">لا توجد طلبات مفتوحة في محافظتك الآن.</p>`}
+
+      <div class="sec-head"><h2>${secIco("clock", "blue")}آخر رحلاتك</h2></div>
+      ${myTrips.length ? myTrips.slice(0, 6).map(t => `<div class="card" style="margin-top:10px;padding:12px 14px">
+        <div class="row-between"><b style="font-size:14.5px">${esc(t.fromArea)} ← ${esc(t.toArea)}</b>
+          <span class="tag ${t.status === "done" ? "ok" : ""}">${t.status === "done" ? "انتهت" : t.status === "open" ? "مفتوحة" : t.status === "cancelled" ? "ملغاة" : "جارية"}</span></div>
+        <div class="tiny" style="margin-top:4px">${esc(shortWhen(t.date, t.time))}${(t.est && t.est.per) ? " • " + num(t.est.per) + " جنيه للفرد" : ""}</div>
+      </div>`).join("") : `<p class="tiny" style="padding:12px 2px">لا توجد رحلات بعد.</p>`}
+      <p class="tiny" style="margin:16px 2px 90px;line-height:1.6">الأرباح تقديرية ومحسوبة من أسعار الرحلات المنتهية على هذا الجهاز، والدفع نقداً بينكما. نسبة الالتزام = الرحلات المنتهية ÷ (المنتهية + الملغاة).</p>
+    `, { title: "لوحتي", sub: "طلبات وأرباح", active: "" });
+  }
+
   function viewInvite() {
     const link = "https://khazna-eg.github.io/mashwar/";
     const txt = "انضمّي لمشوار مشترك: اكتبي مشوارك، شوفي مين رايح نفس الاتجاه، واتشاركوا تاكسي وقسّموا الأجرة.\n" + link;
@@ -4132,6 +4174,7 @@ window.STREETS = {"cairo": ["شارع محمود مختار", "شارع عمر �
     { h: "#/offline", t: "دون إنترنت", d: "اطلب برسالة أو مكالمة", i: "phone", g: "الأمان" },
     { h: "#/me", t: "حسابي", d: "بياناتك ونقاطك ورقم الطوارئ", i: "me", g: "الحساب" },
     { h: "#/invite", t: "شاركي التطبيق", d: "لينك دعوة ونقاط", i: "share", g: "الحساب" },
+    { h: "#/dash", t: "لوحة السائقة/السائق", d: "طلبات قريبة وأرباح اليوم ونسبة الالتزام", i: "clock", g: "الرحلات" },
     { h: "#/about", t: "عن التطبيق", d: "ما يعمل فعلاً وما هو تجريبي", i: "info", g: "الحساب" }
   ];
   function viewServices(q) {
@@ -6125,6 +6168,7 @@ window.STREETS = {"cairo": ["شارع محمود مختار", "شارع عمر �
     switch (parts[0]) {
       case "services": return viewServices();
       case "invite": return viewInvite();
+      case "dash": return viewDash();
       case "board": return viewBoard();
       case "new": return viewNew();
       case "trip": return viewTrip(parts[1]);
