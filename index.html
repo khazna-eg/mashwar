@@ -3462,6 +3462,38 @@ var qrcode = function() {
       });
     });
   }
+  function invoiceNo(t) {
+    const d = new Date(t.startedAt || t.createdAt || Date.now());
+    const ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+    return "INV-" + ymd + "-" + String(t.id).slice(-4).toUpperCase();
+  }
+  function invoiceCard(t, e) {
+    const done = !!(t.arrivedAt || t.status === "done");
+    const mins = t.startedAt && t.arrivedAt ? Math.max(1, Math.round((t.arrivedAt - t.startedAt) / 60000)) : null;
+    return `<div class="card inv" id="invoice">
+      <div class="row-between">
+        <div><div class="tiny">فاتورة</div><b style="font-size:16px">${esc(invoiceNo(t))}</b></div>
+        <span class="tag ${done ? "ok" : ""}">${done ? "مكتملة" : "لم تنتهِ بعد"}</span>
+      </div>
+      <div class="divider"></div>
+      <div class="kv"><span>الخدمة</span><b>${t.service === "moto" ? "موتوسيكل" : t.service === "private" ? "سيارة خاصة" : "تاكسي بالمشاركة"}</b></div>
+      <div class="kv"><span>من</span><b>${esc(t.fromArea)} — ${esc(govName(t.fromGov))}</b></div>
+      <div class="kv"><span>إلى</span><b>${esc(t.toArea)} — ${esc(govName(t.toGov))}</b></div>
+      <div class="kv"><span>التاريخ والوقت</span><b>${esc(when(t.date, t.time))}</b></div>
+      <div class="kv"><span>المسافة التقديرية</span><b>${e.km ? num(e.km) + " كم" : "—"}</b></div>
+      <div class="kv"><span>المدة</span><b>${mins ? num(mins) + " دقيقة" : "—"}</b></div>
+      <div class="kv"><span>عدد الركاب</span><b>${num(e.seats || 1)}</b></div>
+      <div class="divider"></div>
+      <div class="kv"><span>الأجرة التقديرية للفرد</span><b style="color:var(--gold);font-size:18px">${e.per ? num(e.per) + " جنيه" : "—"}</b></div>
+      <div class="kv"><span>الإجمالي التقديري</span><b>${e.total ? num(e.total) + " جنيه" : "—"}</b></div>
+      <div class="kv"><span>طريقة الدفع</span><b>نقداً للسائق</b></div>
+      <p class="tiny" style="margin-top:8px;line-height:1.6">الأسعار تقديرية، والدفع نقداً للسائق مباشرة — التطبيق لا يحصّل أموالاً ولا يحتفظ ببيانات دفع. هذه الفاتورة مستند من الرحلة وليست إيصالاً ضريبياً.</p>
+      <div class="wrap" style="margin-top:10px">
+        <button class="btn btn-soft btn-sm" id="invShare" style="flex:1">${icon("share", 15)} شاركي الفاتورة</button>
+        <button class="btn btn-ghost btn-sm" id="invPrint">طباعة / PDF</button>
+      </div>
+    </div>`;
+  }
   function offerCard(o, t) {
     const accepted = o.status === "accepted", rejected = o.status === "rejected";
     const initials = esc(o.name.slice(0, 1));
@@ -4386,6 +4418,8 @@ var qrcode = function() {
         <button class="btn btn-ghost btn-block" id="shareLog" style="margin-top:10px">${icon("share", 16)} شارك السجل مع عائلتي</button>
       </div>
 
+      ${invoiceCard(t, e)}
+
       <div class="sec-head"><h2>${secIco("pin", "blue")}موقعك على الخريطة</h2></div>
       <div class="card" style="padding:10px">
         <div id="livemap" class="mapbox"></div>
@@ -4578,6 +4612,19 @@ var qrcode = function() {
       toast("الوقت بقى " + nh);
       viewTrip(t.id);
     };
+    const invS = $("#invShare");
+    if (invS) invS.onclick = async () => {
+      const ee = t.est || Geo.estimate(t);
+      const txt = "فاتورة " + invoiceNo(t) + " — «مشوار مشترك»\n" +
+        (t.service === "moto" ? "موتوسيكل" : t.service === "private" ? "سيارة خاصة" : "تاكسي بالمشاركة") + "\n" +
+        t.fromArea + " → " + t.toArea + "\n" + when(t.date, t.time) + "\n" +
+        "المسافة التقديرية: " + num(ee.km) + " كم\n" +
+        "الأجرة التقديرية للفرد: " + num(ee.per) + " جنيه (نقداً للسائق)";
+      if (navigator.share) { try { await navigator.share({ title: "فاتورة الرحلة", text: txt }); return; } catch (e) { } }
+      try { await navigator.clipboard.writeText(txt); toast("تم نسخ الفاتورة"); } catch (e) { location.href = "https://wa.me/?text=" + encodeURIComponent(txt); }
+    };
+    const invP = $("#invPrint");
+    if (invP) invP.onclick = () => window.print();
     $("#verifyCar").onclick = () => verifySheet(carCode(t));
     const sl = $("#sendLoc");
     if (sl) sl.onclick = () => {
