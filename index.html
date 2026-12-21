@@ -3050,7 +3050,7 @@ var qrcode = function() {
 ;
 /* مشوار مشترك — طبقة البيانات (محلية الآن، وجاهزة للربط بـ Supabase لاحقًا) */
 (function () {
-  const K = { profile: "mashwar.profile", trips: "mashwar.trips", drivers: "mashwar.drivers", ratings: "mashwar.ratings", bookings: "mashwar.bookings", reports: "mashwar.reports", vouches: "mashwar.vouches", recs: "mashwar.recs", queue: "mashwar.queue", msgs: "mashwar.msgs", favs: "mashwar.favs", mods: "mashwar.mods" };
+  const K = { profile: "mashwar.profile", trips: "mashwar.trips", drivers: "mashwar.drivers", ratings: "mashwar.ratings", bookings: "mashwar.bookings", reports: "mashwar.reports", vouches: "mashwar.vouches", recs: "mashwar.recs", queue: "mashwar.queue", msgs: "mashwar.msgs", favs: "mashwar.favs", mods: "mashwar.mods", offers: "mashwar.offers" };
   const KA = { users: "mashwar.users", session: "mashwar.session" };
 
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
@@ -3122,6 +3122,23 @@ var qrcode = function() {
       const all = Store.trips(); all.unshift(trip); write(K.trips, all);
       Store.addPoints(10, "نشر رحلة");
       return trip;
+    },
+    offers(tripId) {
+      const all = read(K.offers, []);
+      return tripId ? all.filter(o => o.tripId === tripId) : all;
+    },
+    addOffer(o) {
+      const all = read(K.offers, []);
+      all.unshift(Object.assign({ id: uid("off"), ts: Date.now(), status: "open" }, o));
+      write(K.offers, all);
+    },
+    setOffer(id, patch) {
+      const all = read(K.offers, []);
+      const i = all.findIndex(o => o.id === id);
+      if (i < 0) return null;
+      all[i] = Object.assign(all[i], patch);
+      write(K.offers, all);
+      return all[i];
     },
     updateTrip(id, patch) {
       const all = Store.trips().map(t => t.id === id ? Object.assign({}, t, patch) : t);
@@ -3433,6 +3450,43 @@ var qrcode = function() {
     } else build(null, null);
   }
 
+  function seedOffers(t) {
+    if (t.role !== "rider") return;
+    const base = (t.est && t.est.per) || 40;
+    const people = [["منى ع.", "f", 4.8, 0.95], ["هدى س.", "f", 4.6, 1.1], ["كريم م.", "m", 4.4, 0.9]];
+    people.slice(0, 2).forEach((pp, i) => {
+      Store.addOffer({
+        tripId: t.id, name: pp[0], gender: pp[1], rating: pp[2],
+        price: Math.max(10, Math.round(base * pp[3] / 5) * 5), etaMin: 6 + i * 4, demo: true
+      });
+    });
+  }
+  function offerCard(o, t) {
+    const accepted = o.status === "accepted", rejected = o.status === "rejected";
+    const initials = esc(o.name.slice(0, 1));
+    return `<div class="card offer ${accepted ? "offer-ok" : ""}" style="${rejected ? "opacity:.5" : ""};margin-top:10px">
+      <div class="row-between">
+        <div class="row" style="gap:10px;min-width:0">
+          <div class="avatar" style="flex:none">${initials}</div>
+          <div style="min-width:0">
+            <div class="row" style="gap:6px"><b style="font-size:15px">${esc(o.name)}</b>${o.demo ? '<span class="tag">تجريبي</span>' : ""}</div>
+            <div class="tiny">${icon("star", 12)} ${num(o.rating)} • يصل بعد ${num(o.etaMin)} دقيقة (تقديري)</div>
+          </div>
+        </div>
+        <div style="text-align:left;flex:none"><b style="font-size:19px;color:var(--gold)">${num(o.price)}</b><div class="tiny">جنيه</div></div>
+      </div>
+      ${accepted ? `<div class="divider"></div>
+        <div class="kv"><span>رقم الرحلة</span><b>${esc(t.id.slice(-6).toUpperCase())}</b></div>
+        <div class="kv"><span>كود التأكيد</span><b>${esc(carCode(t))}</b></div>
+        <p class="tiny" style="margin-top:6px">اتفقتما على ${num(o.price)} جنيه. اتصل بها للتأكيد قبل التحرك.</p>
+        <a class="btn btn-soft btn-block" style="margin-top:8px" href="tel:${esc(t.phone)}">${icon("phone", 16)} اتصال</a>` :
+      rejected ? `<p class="tiny" style="margin-top:8px">تم رفض هذا العرض.</p>` :
+      `<div class="wrap" style="margin-top:10px">
+        <button class="btn btn-primary" style="flex:1" data-accept="${esc(o.id)}">قبول</button>
+        <button class="btn btn-ghost" data-reject="${esc(o.id)}">رفض</button>
+      </div>`}
+    </div>`;
+  }
   function etaText(t) {
     const e = t.est || Geo.estimate(t);
     const mins = Math.max(5, Math.round((e.km || 5) * 2.4));
@@ -4053,6 +4107,7 @@ var qrcode = function() {
         return;
       }
       const t = Store.addTrip(draft);
+      seedOffers(t);
       speak("تمام، الرحلة تم النشر");
       location.hash = "#/trip/" + t.id;
     };
@@ -4061,6 +4116,7 @@ var qrcode = function() {
   /* ===== Trip detail ===== */
   function viewTrip(id) {
     let t = Store.getTrip(id);
+    const offers = t ? Store.offers(t.id) : [];
     if (t && t.status === "open" && !t.startedAt) {
       Store.updateTrip(t.id, { startedAt: Date.now() });
       t = Store.getTrip(id);
@@ -4184,6 +4240,9 @@ var qrcode = function() {
           <button class="btn btn-ghost btn-sm" data-delrec="${esc(r.id)}" style="color:var(--danger)">احذف</button></div>`).join("")}</div>
       </div>
 
+      <div class="sec-head"><h2>${secIco("users", "blue")}العروض</h2><span class="tiny">${num(offers.length)}</span></div>
+      ${offers.length ? offers.map(o => offerCard(o, t)).join("") : `<div class="card"><p class="tiny" style="margin:0">لا توجد عروض بعد. العروض تجي من سائقات أو ركاب رايحين نفس الاتجاه.</p><div class="wrap" style="margin-top:10px"><button class="btn btn-soft btn-sm" id="raisePrice">ارفع السعر ١٠٪</button><button class="btn btn-ghost btn-sm" id="shiftTime">غيّر الوقت</button></div></div>`}
+
       <div class="sec-head"><h2>${secIco("shield", "danger")}الأمان</h2></div>
       <div class="card">
         <div class="list-item" style="padding-top:0">
@@ -4300,6 +4359,36 @@ var qrcode = function() {
         "\n" + link;
       if (navigator.share) { try { await navigator.share({ title: "سجل الرحلة", text: txt, url: link }); return; } catch (e) { } }
       try { await navigator.clipboard.writeText(txt); toast("تم نسخ السجل"); } catch (e) { location.href = "https://wa.me/?text=" + encodeURIComponent(txt); }
+    };
+    document.querySelectorAll("[data-accept]").forEach(b => b.onclick = () => {
+      const o = Store.setOffer(b.dataset.accept, { status: "accepted" });
+      if (!o) return;
+      offers.filter(x => x.id !== o.id && x.status === "open").forEach(x => Store.setOffer(x.id, { status: "rejected" }));
+      Store.updateTrip(t.id, { acceptedOffer: o.id, status: "matched", matchedPrice: o.price });
+      toast("تم قبول العرض — اتقفلت باقي العروض");
+      speak("تم قبول العرض");
+      viewTrip(t.id);
+    });
+    document.querySelectorAll("[data-reject]").forEach(b => b.onclick = () => {
+      Store.setOffer(b.dataset.reject, { status: "rejected" });
+      toast("تم رفض العرض");
+      viewTrip(t.id);
+    });
+    const rp = $("#raisePrice");
+    if (rp) rp.onclick = () => {
+      const cur = (t.est && t.est.per) || 40;
+      const up = Math.max(cur + 5, Math.round(cur * 1.1 / 5) * 5);
+      Store.updateTrip(t.id, { est: Object.assign({}, t.est, { per: up }), priceBumped: true });
+      toast("السعر المقترح بقى " + num(up) + " جنيه");
+      viewTrip(t.id);
+    };
+    const stt = $("#shiftTime");
+    if (stt) stt.onclick = () => {
+      const h = Number((t.time || "08:00").slice(0, 2)) || 8;
+      const nh = String((h + 1) % 24).padStart(2, "0") + ":" + (t.time || "08:00").slice(3);
+      Store.updateTrip(t.id, { time: nh });
+      toast("الوقت بقى " + nh);
+      viewTrip(t.id);
     };
     $("#verifyCar").onclick = () => verifySheet(carCode(t));
     const sl = $("#sendLoc");
