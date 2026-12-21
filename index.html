@@ -3785,6 +3785,68 @@ var qrcode = function() {
 
   /* ===== Board ===== */
   let boardGov = null, boardAll = false, boardWomen = false, boardRepeat = false, boardEmpty = false;
+  function notify(title, body) {
+    try {
+      if (!("Notification" in window)) return false;
+      if (Notification.permission === "granted") { new Notification(title, { body: body, dir: "rtl", lang: "ar" }); return true; }
+      if (Notification.permission === "default") Notification.requestPermission().then(pp => { if (pp === "granted") new Notification(title, { body: body, dir: "rtl", lang: "ar" }); });
+    } catch (e) { }
+    return false;
+  }
+  function scheduleReminders() {
+    const me = (Auth.current() || {}), prof = P();
+    Store.trips().filter(t => t.status === "open" && (t.byUser === me.id || t.phone === prof.phone)).forEach(t => {
+      const when = new Date(t.date + "T" + (t.time || "00:00")).getTime() - 15 * 60000;
+      const ms = when - Date.now();
+      if (ms > 0 && ms < 6 * 3600000 && !t.remindedAt) {
+        setTimeout(() => {
+          notify("رحلتك بعد ربع ساعة", t.fromArea + " إلى " + t.toArea + " — " + t.time);
+          Store.updateTrip(t.id, { remindedAt: Date.now() });
+        }, ms);
+      }
+    });
+  }
+  function viewInvite() {
+    const link = "https://khazna-eg.github.io/mashwar/";
+    const txt = "انضمّي لمشوار مشترك: اكتبي مشوارك، شوفي مين رايح نفس الاتجاه، واتشاركوا تاكسي وقسّموا الأجرة.\n" + link;
+    render(`
+      <div style="margin-top:12px">
+        <a class="back-btn" href="#/services">${icon("back", 16)} رجوع</a>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <b style="font-size:16px">شاركي التطبيق مع صديقة</b>
+        <p class="tiny" style="margin:8px 0 12px;line-height:1.7">كل صديقة تنضم من لينكك بتاخدي عليها نقاطاً، والنقاط بتفتح شارات وأولوية ظهور على اللوحة.</p>
+        <div class="search-big" style="margin-bottom:10px"><input class="input" id="inviteLink" value="${link}" readonly></div>
+        <button class="btn btn-primary btn-block" id="inviteShare">${icon("share", 16)} شاركي اللينك</button>
+        <button class="btn btn-ghost btn-block" id="inviteCopy" style="margin-top:8px">انسخي اللينك</button>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="row-between">
+          <div class="grow"><b style="font-size:15px">إشعارات التليفون</b><div class="tiny" style="margin-top:4px">تنبيه قبل الرحلة بربع ساعة، وعند وصول عرض، وعند الوصول.</div></div>
+          <button class="chip ${("Notification" in window) && Notification.permission === "granted" ? "on" : ""}" id="notifBtn" style="flex:none">${("Notification" in window) && Notification.permission === "granted" ? "مفعّلة" : "فعّليها"}</button>
+        </div>
+        <p class="tiny" style="margin-top:8px">الإشعارات بتظهر من المتصفح؛ لو التطبيق مقفول تماماً على الأندرويد ممكن تظهر لما تفتحيه. مفيش إشعارات من غير إذنك.</p>
+      </div>
+      <div style="height:80px"></div>
+    `, { title: "شاركي التطبيق", sub: "لينك ودعوة", active: "" });
+    const share = async () => {
+      if (navigator.share) { try { await navigator.share({ title: "مشوار مشترك", text: txt, url: link }); return; } catch (e) { } }
+      try { await navigator.clipboard.writeText(txt); toast("تم نسخ الدعوة"); } catch (e) { location.href = "https://wa.me/?text=" + encodeURIComponent(txt); }
+    };
+    $("#inviteShare").onclick = share;
+    $("#inviteCopy").onclick = async () => {
+      try { await navigator.clipboard.writeText(txt); toast("تم النسخ"); } catch (e) { toast("تعذّر النسخ"); }
+    };
+    $("#notifBtn").onclick = () => {
+      if (!("Notification" in window)) return toast("المتصفح لا يدعم الإشعارات");
+      Notification.requestPermission().then(pp => {
+        if (pp === "granted") { toast("تم تفعيل الإشعارات"); notify("الإشعارات مفعّلة", "هنبلّغك قبل رحلتك وعند وصول عرض."); }
+        else toast("لم يتم السماح بالإشعارات");
+        viewInvite();
+      });
+    };
+  }
+
   const SERVICES = [
     { h: "#/new", t: "رحلة جديدة", d: "انشر مشوارك وحدد الوقت", i: "plus", g: "الرحلات" },
     { h: "#/board", t: "كل الرحلات", d: "رحلات كل المحافظات", i: "board", g: "الرحلات" },
@@ -3795,6 +3857,7 @@ var qrcode = function() {
     { h: "#/safety", t: "الأمان والطوارئ", d: "أرقام الطوارئ ومشاركة الرحلة", i: "shield", g: "الأمان" },
     { h: "#/offline", t: "دون إنترنت", d: "اطلب برسالة أو مكالمة", i: "phone", g: "الأمان" },
     { h: "#/me", t: "حسابي", d: "بياناتك ونقاطك ورقم الطوارئ", i: "me", g: "الحساب" },
+    { h: "#/invite", t: "شاركي التطبيق", d: "لينك دعوة ونقاط", i: "share", g: "الحساب" },
     { h: "#/about", t: "عن التطبيق", d: "ما يعمل فعلاً وما هو تجريبي", i: "info", g: "الحساب" }
   ];
   function viewServices(q) {
@@ -4109,6 +4172,7 @@ var qrcode = function() {
       }
       const t = Store.addTrip(draft);
       seedOffers(t);
+      notify("وصلك عرض جديد", "عرض من سائقة على رحلتك " + t.fromArea + " إلى " + t.toArea);
       speak("تمام، الرحلة تم النشر");
       location.hash = "#/trip/" + t.id;
     };
@@ -5669,6 +5733,7 @@ var qrcode = function() {
     if (!parts.length) return viewHome();
     switch (parts[0]) {
       case "services": return viewServices();
+      case "invite": return viewInvite();
       case "board": return viewBoard();
       case "new": return viewNew();
       case "trip": return viewTrip(parts[1]);
@@ -5685,6 +5750,7 @@ var qrcode = function() {
     }
   }
   window.addEventListener("hashchange", route);
+  setTimeout(() => { try { scheduleReminders(); } catch (e) { } }, 2500);
   document.addEventListener("click", e => {
     const b = e.target.closest("#sosBtn,[data-sos]");
     if (!b) return;
