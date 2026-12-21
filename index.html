@@ -671,27 +671,26 @@ svg.leaflet-image-layer.leaflet-interactive path {
 		}
 	}
 
-/* مشوار مشترك — التصميم */
 :root {
-  --bg: #F7F5F0;
+  --bg: #FFFFFF;
   --surface: #FFFFFF;
-  --surface-2: #FBF8F2;
-  --ink: #131A1F;
-  --ink-2: #5E6A75;
-  --ink-3: #8B96A1;
-  --line: rgba(19, 26, 31, .09);
-  --gold: #B08A3E;
-  --gold-2: #D9B96A;
-  --gold-soft: #F3EAD8;
-  --deep: #0F2621;
-  --deep-2: #17352E;
-  --ok: #1C7A57;
-  --ok-soft: #E4F2EB;
-  --danger: #A8291F;
-  --danger-soft: #FBEAE8;
-  --shadow: 0 1px 2px rgba(19, 26, 31, .04), 0 10px 26px -14px rgba(19, 26, 31, .18);
-  --r: 22px;
-  --nav-h: 68px;
+  --surface-2: #F6F7F9;
+  --ink: #0F1728;
+  --ink-2: #5A6472;
+  --ink-3: #98A2B3;
+  --line: #E9EBEF;
+  --gold: #1D4ED8;      /* اللون الأساسي الجديد */
+  --gold-2: #4F7BF7;
+  --gold-soft: #EEF2FF;
+  --deep: #0F1728;
+  --deep-2: #1C2433;
+  --ok: #0E7C66;
+  --ok-soft: #E8F5F1;
+  --danger: #C0362C;
+  --danger-soft: #FCEEED;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 20px -16px rgba(16, 24, 40, .2);
+  --r: 16px;
+  --nav-h: 64px;
 }
 [data-theme="dark"] {
   --bg: #0A1013;
@@ -1151,6 +1150,47 @@ body:has(.auth) { padding-bottom: 0; }
 .reminder div { flex: 1; min-width: 0; }
 .reminder b { display: block; font-size: 13px; font-weight: 700; }
 .reminder span { font-size: 11.5px; color: var(--ink-2); }
+
+/* ===== الرئيسية الجديدة (نمط نظيف) ===== */
+.home-map { position: relative; height: 44vh; min-height: 280px; margin: -10px -16px 0; }
+.home-map .leaflet-container { height: 100%; }
+.where-card {
+  position: relative; margin-top: -26px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 20px; padding: 16px; box-shadow: 0 10px 30px -18px rgba(16, 24, 40, .35);
+}
+.where-row {
+  display: flex; align-items: center; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--line);
+  font-size: 17px; font-weight: 600; color: var(--ink); width: 100%; text-align: right;
+}
+.where-row:last-of-type { border-bottom: 0; }
+.where-row svg { color: var(--ink-3); flex: none; }
+.btn-main {
+  width: 100%; min-height: 54px; border-radius: 14px; background: var(--gold); color: #fff;
+  font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.btn-main:active { opacity: .9; }
+.list-plain { margin-top: 18px; border-top: 1px solid var(--line); }
+.row-item {
+  display: flex; align-items: center; gap: 14px; padding: 16px 2px; border-bottom: 1px solid var(--line);
+  color: var(--ink); font-size: 15px;
+}
+.row-item svg { color: var(--ink-3); flex: none; }
+.row-item .ri-main { flex: 1; min-width: 0; }
+.row-item .ri-main b { display: block; font-weight: 600; font-size: 15px; }
+.row-item .ri-main small { display: block; color: var(--ink-2); font-size: 12.5px; margin-top: 2px; }
+.row-item .ri-end { color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+
+/* صفوف الرحلات المبسطة */
+.trow {
+  display: flex; align-items: center; gap: 14px; padding: 16px 2px; border-bottom: 1px solid var(--line);
+  text-decoration: none; color: var(--ink);
+}
+.trow .tr-main { flex: 1; min-width: 0; }
+.trow .tr-title { font-size: 16px; font-weight: 600; }
+.trow .tr-sub { font-size: 13px; color: var(--ink-2); margin-top: 3px; }
+.trow .tr-price { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.trow .tr-price small { display: block; font-size: 10.5px; color: var(--ink-3); font-weight: 500; }
+.section-title { font-size: 13px; font-weight: 700; color: var(--ink-2); margin: 22px 0 4px; letter-spacing: .02em; }
 
 </style>
 </head>
@@ -3204,6 +3244,16 @@ var qrcode = function() {
     const tm = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", hour12: true }).format(d);
     return day + " • " + tm;
   }
+  function shortWhen(date, time) {
+    if (!date) return "";
+    const d = new Date(date + "T" + (time || "00:00"));
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    const dd = new Date(d); dd.setHours(0, 0, 0, 0);
+    const diff = Math.round((dd - t) / 86400000);
+    const day = diff === 0 ? "اليوم" : diff === 1 ? "غداً" : diff === 2 ? "بعد غد" : new Intl.DateTimeFormat("ar-EG-u-nu-latn", { day: "numeric", month: "short" }).format(d);
+    const tm = new Intl.DateTimeFormat("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", hour12: true }).format(d);
+    return day + "، " + tm;
+  }
   const repeatLabel = r => ({ once: "", daily: "يومياً", weekdays: "أيام العمل", weekly: "الاسبوعياً" }[r] || "");
   const DEMO = true; /* النسخة المنشورة تجريبية: لا تُجمع بطاقات حقيقية ولا تُمنح علامة توثيق */
   function demoCard() {
@@ -3343,11 +3393,10 @@ var qrcode = function() {
         ${tools}
       </div></header>`;
     const navItems = [
-      ["#/", "home", "الرئيسية"], ["#/board", "board", "الرحلات"], ["#/lines", "car", "الميكروباص"],
-      ["#/fair", "shield", "حقك"], ["#/me", "me", "حسابي"]
+      ["#/", "home", "الرئيسية"], ["#/board", "board", "الرحلات"], ["#/lines", "car", "الميكروباص"], ["#/me", "me", "حسابي"]
     ];
     const nav = opts.bare ? "" : `<nav class="nav"><div class="nav-in">${navItems.map(([h, ic, t]) => `<a href="${h}" data-nav="${h}">${icon(ic, 22)}<span>${t}</span></a>`).join("")}</div></nav>`;
-    const showFab = !opts.bare && !opts.noFab && ["#/", "#/board"].indexOf(opts.active) >= 0;
+    const showFab = !opts.bare && !opts.noFab && opts.active === "#/board";
     const fabs = showFab ? `<a class="fab" href="#/new" aria-label="رحلة جديدة">${icon("plus", 26)}</a>` : "";
     return { head, nav, fabs };
   }
@@ -3373,71 +3422,71 @@ var qrcode = function() {
   function viewHome() {
     const trips = Store.trips().filter(t => t.status === "open");
     const gov = P().gov || "cairo";
-    const mine = trips.filter(t => t.fromGov === gov);
+    const near = trips.filter(t => t.fromGov === gov).slice(0, 3);
+    const up = (() => {
+      const u = Auth.current() || {}, p2 = P(), now = new Date();
+      return Store.trips().filter(t => t.repeat && t.repeat !== "once" && t.status === "open" && (t.byUser === u.id || t.phone === p2.phone))
+        .map(t => ({ t, d: new Date(t.date + "T" + (t.time || "00:00")) }))
+        .filter(x => x.d - now > -600000 && x.d - now < 45 * 60000).sort((a, b) => a.d - b.d)[0] || null;
+    })();
     render(`
-      ${DEMO ? `<div class="note" style="margin-top:12px">${icon("info", 18)}<div><b>نسخة تجريبية:</b> الأسعار والوقت تقديرية، ولا تُجمع بطاقات حقيقية، وعلامة التوثيق معلّقة حتى المراجعة الفعلية. <a href="#/about" style="color:var(--gold);font-weight:700">التفاصيل</a></div></div>` : ""}
-      ${!navigator.onLine ? `<div class="note danger" style="margin-top:12px">${icon("info", 18)}<div><b>انقطع الإنترنت:</b> أي رحلة تنشرها تُحفظ على جهازك وتُنشر تلقائياً عند عودة الإنترنت. ويمكنك الطلب بمكالمة أو رسالة — <a href="#/offline" style="color:var(--danger);font-weight:700">التفاصيل</a></div></div>` : ""}
-      <section class="hero">
-        <div class="eyebrow">تاكسي بالمشاركة</div>
-        <h1>${g("سجّل رحلتك، واقتسم الأجرة", "اكتبي رحلةك، واقسّمي الأجرة")}</h1>
-        <p>${g("حدّد وجهتك وموعدك، واطّلع على من يسير في الاتجاه ذاته في التوقيت نفسه لتتقاسموا سيارة أجرة وتقتسموا التكلفة.", "حدّدي وجهتك وموعدك، واطّلعي على من يسير في الاتجاه ذاته في التوقيت نفسه لتتقاسموا سيارة أجرة وتقتسموا التكلفة.")}</p>
-        <div class="hero-route"><span class="hero-dot"></span><span class="hero-dash"></span>${icon("car", 18)}<span class="hero-dash"></span><span class="hero-dot"></span></div>
-        <div class="hero-cta">
-          <a class="btn btn-gold btn-block" href="#/new">${icon("plus", 18)} رحلة جديدة</a>
-          <a class="btn btn-ghost btn-block" href="#/board" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:#F6F1E6">استعراض الرحلات</a>
-        </div>
-      </section>
+      <div class="home-map"><div id="homemap" style="height:100%"></div></div>
 
-      ${(() => {
-        const u = Auth.current() || {}, p2 = P(), now = new Date();
-        const up = Store.trips().filter(t => t.repeat && t.repeat !== "once" && t.status === "open" && (t.byUser === u.id || t.phone === p2.phone))
-          .map(t => ({ t, d: new Date(t.date + "T" + (t.time || "00:00")) }))
-          .filter(x => x.d - now > -600000 && x.d - now < 45 * 60000).sort((a, b) => a.d - b.d)[0];
-        if (!up) return "";
-        const mins = Math.max(0, Math.round((up.d - now) / 60000));
-        return `<div class="reminder">${icon("clock", 18)}<div><b>رحلتك المتكررة بعد ${num(mins)} دقيقة</b><span>${esc(up.t.fromArea)} → ${esc(up.t.toArea)} • ${esc(up.t.time)} — استعد.</span></div><a class="btn btn-soft btn-sm" href="#/trip/${esc(up.t.id)}">افتح</a></div>`;
-      })()}
-
-      <div class="tiles">
-        <a class="tile" href="#/fair"><span class="tile-ico gold">${icon("wallet", 20)}</span><b>اعرف حقك</b><small>السعر العادل قبل الركوب</small></a>
-        <a class="tile" href="#/lines"><span class="tile-ico ok">${icon("car", 20)}</span><b>خطوط الميكروباص</b><small>كل خط وتكلفته</small></a>
-        <a class="tile" href="#/stops"><span class="tile-ico blue">${icon("pin", 20)}</span><b>أين أنتظر؟</b><small>أفضل نقطة انتظار</small></a>
-        <a class="tile" href="#/drivers"><span class="tile-ico violet">${icon("users", 20)}</span><b>سائقين مضمونين</b><small>مرشّحين من الناس</small></a>
+      <div class="where-card">
+        <button class="where-row" id="goNew">${icon("pin", 20)}<span>إلى أين؟</span></button>
+        <button class="btn-main" id="goNew2">اطلب رحلة</button>
       </div>
 
-      <div class="sec-head"><h2>${secIco("board", "blue")}كيف يعمل التطبيق</h2><a href="#/about">التفاصيل</a></div>
-      <div class="card steps">
-        <div class="step"><div class="step-n">1</div><div><b>سجّل رحلتك</b><span>من أين، وإلى أين، ومتى — ويظهر السعر التقديري قبل النشر.</span></div></div>
-        <div class="step"><div class="step-n">2</div><div><b>اعثر على من يسير معك</b><span>لوحة رحلات لكل محافظة، لمعرفة من يقترب من اتجاهك وتوقيتك.</span></div></div>
-        <div class="step"><div class="step-n">3</div><div><b>اتفقوا واقتسموا الأجرة</b><span>تواصلوا عبر واتساب أو الهاتف، واتفقوا على نقطة الالتقاء.</span></div></div>
+      ${up ? `<div class="reminder" style="margin-top:14px">${icon("clock", 18)}<div><b>رحلتك المتكررة بعد ${num(Math.max(0, Math.round((up.d - new Date()) / 60000)))} دقيقة</b><span>${esc(up.t.fromArea)} إلى ${esc(up.t.toArea)} • ${esc(up.t.time)}</span></div><a class="btn btn-ghost btn-sm" href="#/trip/${esc(up.t.id)}">فتح</a></div>` : ""}
+
+      <div class="section-title">رحلات قريبة في ${esc(govName(gov))}</div>
+      ${near.length ? near.map(tripRow).join("") : `<p class="tiny" style="padding:14px 2px">لا توجد رحلات بعد.</p>`}
+
+      <div class="list-plain">
+        <a class="row-item" href="#/board">${icon("board", 20)}<span class="ri-main"><b>كل الرحلات</b><small>كل المحافظات</small></span><span class="ri-end">${num(trips.length)}</span></a>
+        <a class="row-item" href="#/lines">${icon("car", 20)}<span class="ri-main"><b>خطوط الميكروباص</b></span></a>
+        <a class="row-item" href="#/fair">${icon("wallet", 20)}<span class="ri-main"><b>اعرف حقك</b><small>السعر العادل قبل الركوب</small></span></a>
+        <a class="row-item" href="#/stops">${icon("pin", 20)}<span class="ri-main"><b>أين أنتظر؟</b></span></a>
+        <a class="row-item" href="#/drivers">${icon("users", 20)}<span class="ri-main"><b>السائقون</b></span></a>
+        <a class="row-item" href="#/safety">${icon("shield", 20)}<span class="ri-main"><b>الأمان والطوارئ</b></span></a>
+        <a class="row-item" href="#/offline">${icon("phone", 20)}<span class="ri-main"><b>دون إنترنت</b></span></a>
       </div>
 
-      <div class="sec-head"><h2>${secIco("pin", "gold")}مشاوير ${esc(govName(gov))}</h2><a href="#/board">الكل (${num(mine.length)})</a></div>
-      ${mine.length ? mine.slice(0, 2).map(tripCard).join("") : emptyBox("لا توجد رحلات في محافظتك بعد", "ابدأ أول رحلة وادعُ الآخرين للانضمام.")}
+      <p class="tiny" style="margin:18px 2px 92px">نسخة تجريبية — الأسعار والوقت تقديرية، ولا تُجمع بطاقات حقيقية، وعلامة التوثيق معلّقة حتى المراجعة الفعلية.</p>
+    `, { title: "مشوار مشترك", sub: "", active: "#/" });
 
-      ${Store.drivers().length ? `<div class="sec-head"><h2>${secIco("car", "ok")}خطوط السائقين</h2><a href="#/drivers">الكل</a></div>
-      ${Store.drivers().slice(0, 1).map(driverCard).join("")}` : ""}
+    const go = () => { location.hash = "#/new"; };
+    $("#goNew").onclick = go; $("#goNew2").onclick = go;
 
-      <div class="sec-head"><h2>${secIco("shield", "danger")}الأمان أولاً</h2><a href="#/safety">الكل</a></div>
-      <div class="trust">
-        <div>${icon("check", 20)}سائقين<br>موثّقين</div>
-        <div>${icon("share", 20)}مشاركة الرحلة<br>مع العائلة</div>
-        <div>${icon("shield", 20)}زرار<br>SOS</div>
-      </div>
-
-      <a class="card card-flat row-between" href="#/offline" style="margin-top:12px;text-decoration:none">
-        <div class="row" style="gap:10px"><span class="sec-ico danger">${icon("phone", 14)}</span>
-          <div><b style="font-size:13.5px">دون إنترنت إطلاقاً</b><div class="tiny">اطلب بمكالمة فائتة أو رسالة</div></div></div>
-        ${icon("back", 16)}
-      </a>
-
-      <div style="margin-top:14px" class="note">${icon("info", 18)}<div><b>بكل صراحة:</b> لا تتضمن النسخة الأولى تتبعاً مباشراً عبر GPS ولا دفعاً داخل التطبيق. تُقتسم الأجرة بينكم وتُدفع للسائق مباشرة. <a href="#/about" style="color:var(--gold);font-weight:600">اقرأ التفاصيل</a></div></div>
-      <div style="height:76px"></div>
-    `, { title: "مشوار مشترك", sub: "تاكسي بالمشاركة", active: "#/" });
+    const hm = $("#homemap");
+    if (hm) {
+      const g0 = GOVS.find(gv => gv[0] === (P().gov || "cairo"));
+      const c = g0 && g0[2][0] ? { lat: g0[2][0][1], lon: g0[2][0][2] } : { lat: 30.0444, lon: 31.2357 };
+      liveMap = initMap("homemap", c.lat, c.lon, 12);
+      if (liveMap && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(p => {
+          if (!liveMap) return;
+          if (!liveMarker) liveMarker = pin(liveMap, p.coords.latitude, p.coords.longitude, "#1D4ED8", "موقعك");
+          else liveMarker.setLatLng([p.coords.latitude, p.coords.longitude]);
+          liveMap.setView([p.coords.latitude, p.coords.longitude], 14);
+        }, () => { }, { timeout: 8000 });
+      }
+    }
   }
 
   function emptyBox(title, sub) {
     return `<div class="card empty">${icon("empty", 42)}<b>${esc(title)}</b><span>${esc(sub)}</span><div style="margin-top:14px"><a class="btn btn-soft btn-sm" href="#/new">رحلة جديدة</a></div></div>`;
+  }
+
+  function tripRow(t) {
+    const e = t.est || Geo.estimate(t);
+    return `<a class="trow" href="#/trip/${esc(t.id)}">
+      <span class="tr-main">
+        <span class="tr-title">${esc(t.fromArea)} ← ${esc(t.toArea)}</span>
+        <span class="tr-sub">${esc(shortWhen(t.date, t.time))}${t.womenOnly ? " • نساء فقط" : ""}${t.repeat && t.repeat !== "once" ? " • " + esc(repeatLabel(t.repeat)) : ""}</span>
+      </span>
+      <span class="tr-price">${e.per ? num(e.per) + " ج" : ""}<small>للفرد</small></span>
+    </a>`;
   }
 
   function tripCard(t) {
@@ -3491,8 +3540,8 @@ var qrcode = function() {
         <button class="chip ${boardRepeat ? "on" : ""}" data-f="repeat" style="padding:7px 12px;font-size:12px">رحلة متكررة</button>
         <button class="chip ${boardEmpty ? "on" : ""}" data-f="empty" style="padding:7px 12px;font-size:12px">عائد فارغاً</button>
       </div>
-      <div style="margin-top:16px" class="stack">
-        ${all.length ? all.map(tripCard).join("") : emptyBox("لا توجد رحلات هنا بعد", "اختر محافظة أخرى، أو انشر رحلتك أولاً.")}
+      <div style="margin-top:8px">
+        ${all.length ? all.map(tripRow).join("") : emptyBox("لا توجد رحلات هنا بعد", "اختر محافظة أخرى، أو انشر رحلتك أولاً.")}
       </div>
     `, { title: "الرحلات", sub: boardAll ? "كل المحافظات" : govName(gov), active: "#/board" });
     $("#govchips").onclick = e => {
