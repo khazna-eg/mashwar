@@ -1245,6 +1245,37 @@ window.STOPS = [
 {gov:"benisuef",area:"بني سويف",name:"موقف بني سويف الجديد",best:"6–9 الصبح",tip:"خط الفيوم بيمشي من نفس الموقف."}
 ];
 
+/* تعريفة تقديرية لكل محافظة (بالجنيه) — مبنية على أسعار السواقين المتعارف عليها */
+window.TARIFF = {
+  cairo:       { base: 15, perKm: 4.0, min: 35 },
+  giza:        { base: 15, perKm: 4.0, min: 35 },
+  alex:        { base: 12, perKm: 3.5, min: 30 },
+  qalyubia:    { base: 10, perKm: 3.2, min: 25 },
+  dakahlia:    { base: 8,  perKm: 3.0, min: 25 },
+  gharbia:     { base: 8,  perKm: 3.0, min: 25 },
+  menoufia:    { base: 8,  perKm: 3.0, min: 25 },
+  sharqia:     { base: 8,  perKm: 3.0, min: 25 },
+  beheira:     { base: 8,  perKm: 3.0, min: 25 },
+  kafrelsheikh:{ base: 8,  perKm: 3.0, min: 25 },
+  damietta:    { base: 8,  perKm: 3.0, min: 25 },
+  portsaid:    { base: 10, perKm: 3.2, min: 25 },
+  ismailia:    { base: 10, perKm: 3.2, min: 25 },
+  suez:        { base: 10, perKm: 3.2, min: 25 },
+  benisuef:    { base: 8,  perKm: 3.0, min: 25 },
+  fayoum:      { base: 8,  perKm: 3.0, min: 25 },
+  minya:       { base: 8,  perKm: 3.0, min: 25 },
+  assiut:      { base: 8,  perKm: 3.0, min: 25 },
+  sohag:       { base: 8,  perKm: 3.0, min: 25 },
+  qena:        { base: 8,  perKm: 3.0, min: 25 },
+  luxor:       { base: 10, perKm: 3.5, min: 30 },
+  aswan:       { base: 10, perKm: 3.5, min: 30 },
+  redsea:      { base: 20, perKm: 5.0, min: 50 },
+  southsinai:  { base: 20, perKm: 5.0, min: 50 },
+  northsinai:  { base: 10, perKm: 3.5, min: 30 },
+  matrouh:     { base: 10, perKm: 3.5, min: 30 },
+  newvalley:   { base: 10, perKm: 3.5, min: 30 }
+};
+
 </script>
 <script>
 /* @preserve
@@ -2927,13 +2958,13 @@ var qrcode = function() {
     const a = area(t.fromGov, t.fromArea), b = area(t.toGov, t.toArea);
     const d = km(a, b);
     if (d == null) return { km: null, total: null, per: null };
-    const road = d * FARE.roadFactor;
-    const rate = road > FARE.longKm ? FARE.perKmLong : FARE.perKm;
-    const total = Math.max(FARE.min, Math.round((FARE.base + road * rate) / 5) * 5);
+    const T = (window.TARIFF && window.TARIFF[t.fromGov]) || { base: 10, perKm: 3.5, min: 25 };
+    const road = d * 1.15;
+    const total = Math.max(T.min, Math.round((T.base + road * T.perKm) / 5) * 5);
     const seats = Math.max(2, Number(t.seats) || 2);
     let per = Math.round(total / seats / 5) * 5;
     if (t.emptyReturn) per = Math.max(5, Math.round(per * 0.6 / 5) * 5);
-    return { km: Math.round(road), total, per, seats };
+    return { km: Math.round(road), total, per, seats, base: T.base, rate: T.perKm };
   }
 
   const Store = {
@@ -3117,7 +3148,7 @@ var qrcode = function() {
       const salt = rnd();
       const user = {
         id: uid("u"), name, phone, salt, passHash: await hashPass(d.password, salt),
-        createdAt: Date.now(), gender: d.gender || "m", theme: "light", gov: d.gov || "cairo",
+        createdAt: Date.now(), gender: d.gender || "m", theme: "light", gov: d.gov || "cairo", role: d.role || "rider",
         emergency: "", points: 0, ledger: []
       };
       const all = Auth.users(); all.push(user); Auth.saveUsers(all);
@@ -3588,7 +3619,8 @@ var qrcode = function() {
         <div style="text-align:left"><div class="tiny">لو اتقسمت على ${num(e.seats)}</div><div style="font-size:19px;font-weight:700;color:var(--gold)">${num(e.per)} جنيه / للفرد</div></div></div>
         <div class="divider"></div>
         <div class="row-between tiny"><span>المسافة التقديرية</span><b style="color:var(--ink)">${num(e.km)} كم</b></div>
-        <p class="tiny" style="margin-top:8px">السعر تقديري على أساس المسافة بين المنطقتين — الأجرة النهائية بتتفق عليها مع السواق.</p>`;
+        <div class="row-between tiny"><span>الحساب</span><b style="color:var(--ink)">${num(e.base)} أساسي + ${num(e.km)} كم × ${num(e.rate)}</b></div>
+        <p class="tiny" style="margin-top:8px">تعريفة ${esc(govName(fgov.value))} — تقديري، والأجرة النهائية تُتفق مع السائق.</p>`;
     }
     fgov.onchange = () => { fillAreas(farea, fgov.value); est(); };
     tgov.onchange = () => { fillAreas(tarea, tgov.value); est(); };
@@ -4556,10 +4588,43 @@ var qrcode = function() {
             <div class="field"><label>رقم الموبايل</label><input class="input" id="aphone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel"></div>
             <div class="field"><label>كلمة السر</label><input class="input" id="apass" type="password" placeholder="••••••" autocomplete="current-password"></div>
           ` : `
-            <div class="field"><label>الاسم</label><input class="input" id="aname" placeholder="اسمك زي ما تحب يظهر" autocomplete="name"></div>
+            <div class="field"><label>أنا</label>
+              <div class="seg" id="arole"><button data-r="rider" class="on">راكب</button><button data-r="driver">سائق</button></div>
+            </div>
+            <div class="field"><label>الاسم</label><input class="input" id="aname" placeholder="الاسم كما تحب أن يظهر" autocomplete="name"></div>
             <div class="field"><label>رقم الموبايل</label><input class="input" id="aphone" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel"></div>
-            <div class="field"><label>كلمة السر</label><input class="input" id="apass" type="password" placeholder="6 حروف أو أرقام على الأقل" autocomplete="new-password"></div>
-            <div class="field"><label>تأكيد كلمة السر</label><input class="input" id="apass2" type="password" placeholder="اكتبها تاني" autocomplete="new-password"></div>
+            <div class="field"><label>كلمة السر</label><input class="input" id="apass" type="password" placeholder="٦ أحرف أو أرقام على الأقل" autocomplete="new-password"></div>
+            <div class="field"><label>تأكيد كلمة السر</label><input class="input" id="apass2" type="password" placeholder="أعد كتابتها" autocomplete="new-password"></div>
+            <div id="adriver" style="display:none">
+              <div class="field"><label>صورة شخصية (مطلوبة)</label>
+                <div class="row" style="gap:12px">
+                  <div class="avatar drv-av" id="sav">${icon("me", 22)}</div>
+                  <label class="btn btn-ghost btn-sm" for="savatar" style="flex:none">${icon("camera", 15)} صورة</label>
+                  <input id="savatar" type="file" accept="image/*" style="display:none">
+                </div>
+              </div>
+              <div class="grid2 field">
+                <div><label>رقم الهاتف</label><input class="input" id="sphone" inputmode="tel" placeholder="01xxxxxxxxx"></div>
+                <div><label>رقم واتساب</label><input class="input" id="swa" inputmode="tel" placeholder="01xxxxxxxxx"></div>
+              </div>
+              <div class="grid2 field">
+                <div><label>السيارة</label><input class="input" id="scar" placeholder="الطراز"></div>
+                <div><label>اللوحة</label><input class="input" id="splate" placeholder="أ ب ج 1234"></div>
+              </div>
+              <div class="grid2 field">
+                <div><label>نوع البطاقة</label><select class="input" id="stype"><option value="nid">بطاقة الرقم القومي</option><option value="license">رخصة القيادة</option></select></div>
+                <div><label>رقم البطاقة</label><input class="input" id="snum" inputmode="numeric" placeholder="رقم البطاقة"></div>
+              </div>
+              <div class="field"><label>صورة البطاقة (مطلوبة)</label>
+                <label class="upload" id="supbox" for="sphoto">
+                  <span class="up-ico">${icon("copy", 20)}</span>
+                  <span class="up-txt"><b id="sfile">ارفع صورة واضحة</b><small>وجه البطاقة أماماً</small></span>
+                </label>
+                <input id="sphoto" type="file" accept="image/*" style="display:none">
+                <div id="spre"></div>
+                <div class="note" style="margin-top:10px">${icon("shield", 17)}<div><b>صورتك في أمان:</b> تُحفظ على جهازك ولا تُرفع إلى أي خادم، ولا يراها أحد في التطبيق — المسؤول فقط يراجعها عند التوثيق، ويمكنك حذفها في أي وقت.</div></div>
+              </div>
+            </div>
           `}
           <p class="err" id="aerr"></p>
           <button class="btn btn-primary btn-block" id="ago" style="margin-top:12px">${login ? "دخول" : "اعمل حساب وابدأ"}</button>
@@ -4568,6 +4633,29 @@ var qrcode = function() {
         <div class="auth-foot">${icon("shield", 15)}<span>كلمة السر مش بتتخزن زي ما هي، ورقمك بيظهر للناس اللي رايحين نفس الاتجاه بس.</span></div>
       </div>`;
     const err = m => { const el = $("#aerr"); el.textContent = m || ""; };
+    let role = "rider", sAvatar = "", sPhoto = "";
+    const ar = $("#arole");
+    if (ar) ar.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      role = b.dataset.r;
+      [...ar.children].forEach(x => x.classList.toggle("on", x === b));
+      $("#adriver").style.display = role === "driver" ? "block" : "none";
+    };
+    const sav = $("#savatar");
+    if (sav) sav.onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { sAvatar = await shrink(f, 420); $("#sav").innerHTML = `<img src="${sAvatar}" alt="">`; } catch (er) { toast("الصورة غير مقروءة، جرّب صورة أخرى"); }
+    };
+    const sph = $("#sphoto");
+    if (sph) sph.onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        sPhoto = await shrink(f, 1000);
+        $("#sfile").textContent = "الصورة جاهزة ✓ — اضغط للتغيير";
+        $("#supbox").classList.add("ok");
+        $("#spre").innerHTML = `<div class="id-prev"><img src="${sPhoto}" alt=""><span class="tiny">واضحة؟ إن لم تكن، ارفع غيرها.</span></div>`;
+      } catch (er) { toast("الصورة غير مقروءة، جرّب صورة أخرى"); }
+    };
     $("#atabs").onclick = e => { const b = e.target.closest("button"); if (b) viewAuth(b.dataset.t); };
     $("#ago").onclick = async () => {
       err("");
@@ -4576,8 +4664,23 @@ var qrcode = function() {
         const phone = $("#aphone").value.trim(), pass = $("#apass").value;
         if (login) await Auth.login({ phone, password: pass });
         else {
-          if (pass !== $("#apass2").value) throw new Error("كلمتين السر مش زي بعض");
-          await Auth.signup({ name: $("#aname").value.trim(), phone, password: pass });
+          if (pass !== $("#apass2").value) throw new Error("كلمتا السر غير متطابقتين");
+          const name = $("#aname").value.trim();
+          if (role === "driver") {
+            if (!sAvatar) throw new Error("ارفع صورتك الشخصية");
+            if (!sPhoto) throw new Error("ارفع صورة البطاقة");
+            if (!$("#snum").value.trim()) throw new Error("أدخل رقم البطاقة");
+          }
+          const u = await Auth.signup({ name, phone, password: pass, role });
+          if (role === "driver") {
+            Store.addDriver({
+              name, phone: $("#sphone").value.trim() || u.phone, whatsapp: $("#swa").value.trim() || u.phone,
+              photo: sAvatar, car: $("#scar").value.trim(), plate: $("#splate").value.trim(),
+              idType: $("#stype").value, idNumber: $("#snum").value.trim(), idPhoto: sPhoto,
+              gender: "m", status: "pending", userId: u.id,
+              line: { fromGov: "cairo", fromArea: "وسط البلد", toGov: "cairo", toArea: "مدينة نصر", time: "07:30", days: "daily" }
+            });
+          }
         }
         location.hash = "#/";
         route();
