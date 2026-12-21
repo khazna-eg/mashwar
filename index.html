@@ -3594,6 +3594,42 @@ var qrcode = function() {
       return m;
     } catch (e) { return null; }
   }
+  async function geoSearch(q) {
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=eg&accept-language=ar&limit=6&q=" + encodeURIComponent(q);
+    const res = await fetch(url, { headers: { "Accept": "application/json" } });
+    if (!res.ok) throw new Error("search failed");
+    const arr = await res.json();
+    return arr.map(x => ({ name: (x.display_name || "").split(",").slice(0, 3).join("، "), full: x.display_name, lat: Number(x.lat), lon: Number(x.lon) }));
+  }
+  async function geoReverse(lat, lon) {
+    const url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ar&lat=" + lat + "&lon=" + lon;
+    const res = await fetch(url, { headers: { "Accept": "application/json" } });
+    if (!res.ok) throw new Error("reverse failed");
+    const j = await res.json();
+    return (j.display_name || "").split(",").slice(0, 3).join("، ");
+  }
+  function nearestArea(lat, lon) {
+    let best = null, bd = 1e9;
+    GOVS.forEach(g => (g[2] || []).forEach(a => {
+      if (a[1] == null) return;
+      const d = distKm({ lat, lon }, { lat: a[1], lon: a[2] });
+      if (d < bd) { bd = d; best = { gov: g[0], govName: g[1], area: a[0], km: d }; }
+    }));
+    return best;
+  }
+  function draggablePin(m, lat, lon, onMove) {
+    if (!m || !window.L) return null;
+    const mk = L.marker([lat, lon], { draggable: true }).addTo(m);
+    mk.on("dragend", () => {
+      const p = mk.getLatLng();
+      onMove(p.lat, p.lng);
+    });
+    m.on("click", e => {
+      mk.setLatLng(e.latlng);
+      onMove(e.latlng.lat, e.latlng.lng);
+    });
+    return mk;
+  }
   function pin(m, lat, lon, color, label) {
     if (!m || !window.L) return null;
     const svg = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2"><circle cx="12" cy="12" r="7" fill="${color}" fill-opacity=".22"/><circle cx="12" cy="12" r="3.4" fill="${color}"/></svg>`;
@@ -3689,6 +3725,15 @@ var qrcode = function() {
         <button class="btn-main" id="goNew2">${g("اطلب رحلة", "اطلبي رحلة")}</button>
       </div>
 
+      <div class="card" id="pickCard" style="margin-top:12px;display:none">
+        <div class="row-between">
+          <div class="grow"><b style="font-size:15px">المكان المختار</b>
+            <div class="tiny" id="pickAddr" style="margin-top:4px">حرّكي الدبوس على الخريطة أو اضغطي على أي مكان</div></div>
+          <span class="tag" id="pickTag" style="flex:none">جديد</span>
+        </div>
+        <button class="btn btn-primary btn-block" id="pickUse" style="margin-top:10px">استخدمي هذا المكان في رحلة</button>
+      </div>
+
       ${up ? `<div class="reminder" style="margin-top:14px">${icon("clock", 18)}<div><b>رحلتك المتكررة بعد ${num(Math.max(0, Math.round((up.d - new Date()) / 60000)))} دقيقة</b><span>${esc(up.t.fromArea)} إلى ${esc(up.t.toArea)} • ${esc(up.t.time)}</span></div><a class="btn btn-ghost btn-sm" href="#/trip/${esc(up.t.id)}">فتح</a></div>` : ""}
       ${P().geoDenied ? `<div class="reminder" style="margin-top:14px">${icon("pin", 18)}<div><b>الموقع متوقف</b><span>شغّلي الموقع لنعرف مكانك ونقترح أقرب نقطة.</span></div><button class="btn btn-ghost btn-sm" id="allowGeo">فعّلي الموقع</button></div>` : ""}
 
@@ -3716,6 +3761,35 @@ var qrcode = function() {
       const g0 = GOVS.find(gv => gv[0] === (P().gov || "cairo"));
       const c = g0 && g0[2][0] ? { lat: g0[2][0][1], lon: g0[2][0][2] } : { lat: 30.0444, lon: 31.2357 };
       liveMap = initMap("homemap", c.lat, c.lon, 12);
+      let pick = P().pickPos || null;
+      const showPick = (lat, lon, addr) => {
+        const card = $("#pickCard");
+        if (card) card.style.display = "block";
+        const t2 = $("#pickAddr");
+        if (t2 && addr) t2.textContent = addr;
+        pick = { lat: Number(lat), lon: Number(lon), addr: addr || "" };
+        Store.saveProfile({ pickPos: pick });
+      };
+      const lookup = (lat, lon) => {
+        const t2 = $("#pickAddr");
+        if (t2) t2.textContent = "جارٍ معرفة العنوان…";
+        geoReverse(lat, lon).then(a => showPick(lat, lon, a)).catch(() => {
+          const n = nearestArea(lat, lon);
+          showPick(lat, lon, n ? "قريب من " + n.area + "، " + n.govName : "مكان على الخريطة");
+        });
+      };
+      if (liveMap) {
+        const start = pick ? [pick.lat, pick.lon] : [c.lat, c.lon];
+        const mk = draggablePin(liveMap, start[0], start[1], (la, lo) => lookup(la, lo));
+        const pu = $("#pickUse");
+        if (pu) pu.onclick = () => {
+          if (!pick) return toast("اختاري مكاناً على الخريطة أولاً");
+          const n = nearestArea(pick.lat, pick.lon);
+          Store.saveProfile({ pickPos: pick, curArea: n ? n.area : P().curArea, gov: n ? n.gov : P().gov });
+          location.hash = "#/new";
+        };
+        if (pick && pick.addr) showPick(pick.lat, pick.lon, pick.addr);
+      }
       if (liveMap && navigator.geolocation) {
         const here = () => navigator.geolocation.getCurrentPosition(p => {
           const lat = p.coords.latitude, lon = p.coords.longitude;
@@ -3956,6 +4030,14 @@ var qrcode = function() {
         <div class="field"><label>موقعي</label>
           <button class="btn btn-ghost btn-block" type="button" id="useCur">${icon("pin", 16)} استخدم موقعي الحالي${p.curArea ? " — " + esc(p.curArea) : ""}</button>
         </div>
+        <div class="field"><label>أو ابحثي عن مكان</label>
+          <div class="search-big">${icon("pin", 18)}<input class="input" id="placeQ" placeholder="اسم شارع أو مكان (يحتاج إنترنت)" autocomplete="off"></div>
+          <div id="placeRes" style="margin-top:8px"></div>
+          <div id="pickMapWrap" style="display:none;margin-top:10px">
+            <div id="pickMap" style="height:190px;border-radius:14px;overflow:hidden"></div>
+            <p class="tiny" style="margin-top:6px">اسحبي الدبوس أو اضغطي على الخريطة لتحديد مكان البداية بدقة.</p>
+          </div>
+        </div>
         <div class="field"><label>من</label>
           <div class="grid2">
             <select class="input" id="fgov">${GOVS.map(gv => `<option value="${gv[0]}" ${gv[0] === fg ? "selected" : ""}>${esc(gv[1])}</option>`).join("")}</select>
@@ -4089,6 +4171,45 @@ var qrcode = function() {
       fgov.value = govId; fillAreas(farea, govId, cur); farea.value = cur; est();
       return true;
     }
+    let pickMap = null, pickMk = null;
+    function setFrom(lat, lon, addr) {
+      const n = nearestArea(lat, lon);
+      if (n) { fgov.value = n.gov; fillAreas(farea, n.gov, n.area); farea.value = n.area; }
+      Store.saveProfile({ pickPos: { lat: Number(lat), lon: Number(lon), addr: addr || "" } });
+      const wrap = $("#pickMapWrap");
+      if (wrap) wrap.style.display = "block";
+      if (!pickMap) pickMap = initMap("pickMap", lat, lon, 15);
+      if (pickMap) {
+        pickMap.setView([lat, lon], 15);
+        if (!pickMk) pickMk = draggablePin(pickMap, lat, lon, (la, lo) => setFrom(la, lo));
+        else pickMk.setLatLng([lat, lon]);
+      }
+      const hint = $("#pickAddrHint");
+      est();
+      toast(addr ? "تم اختيار: " + addr.slice(0, 40) : "تم تحديد المكان");
+    }
+    const pq = $("#placeQ");
+    if (pq) {
+      let tmr = null;
+      pq.oninput = () => {
+        clearTimeout(tmr);
+        const q = pq.value.trim();
+        const box = $("#placeRes");
+        if (q.length < 3) { box.innerHTML = ""; return; }
+        box.innerHTML = `<p class="tiny">جارٍ البحث…</p>`;
+        tmr = setTimeout(() => {
+          geoSearch(q).then(list => {
+            if (!list.length) { box.innerHTML = `<p class="tiny">لا نتائج — جرّبي اسم أقصر.</p>`; return; }
+            box.innerHTML = list.map((r, i) => `<button class="row-item" type="button" data-pi="${i}" style="width:100%;text-align:right">${icon("pin", 16)}<span class="ri-main"><b style="font-size:14px">${esc(r.name)}</b><small>${esc(r.full.slice(0, 70))}</small></span></button>`).join("");
+            box.querySelectorAll("[data-pi]").forEach(b => b.onclick = () => {
+              const r = list[Number(b.dataset.pi)];
+              box.innerHTML = `<p class="tiny">تم اختيار: ${esc(r.name)}</p>`;
+              setFrom(r.lat, r.lon, r.name);
+            });
+          }).catch(() => { box.innerHTML = `<p class="tiny">تعذّر البحث — تأكدي من الإنترنت، أو اختاري من القوائم فوق.</p>`; });
+        }, 600);
+      };
+    }
     const uc = $("#useCur");
     if (uc) uc.onclick = () => {
       if (applyCur()) toast("تم اختيار موقعك الحالي");
@@ -4161,7 +4282,9 @@ var qrcode = function() {
         date: $("#date").value || todayISO(), time: $("#time").value || nowHM(),
         seats: Number($("#seats").value), note: $("#note").value.trim(), service,
         name, phone, role, womenOnly: women, gender: P().gender, repeat: $("#repeat").value, emptyReturn, prefs,
-        byUser: (Auth.current() || {}).id || null, forName, forPhone, bookedBy: forOther ? name : ""
+        byUser: (Auth.current() || {}).id || null, forName, forPhone, bookedBy: forOther ? name : "",
+        fromLat: P().pickPos ? P().pickPos.lat : null, fromLon: P().pickPos ? P().pickPos.lon : null,
+        fromAddr: P().pickPos ? P().pickPos.addr : ""
       };
       Store.saveProfile({ gov: fgov.value });
       if (!navigator.onLine) {
