@@ -3088,7 +3088,12 @@ var qrcode = function() {
     const seats = Math.max(2, Number(t.seats) || 2);
     let per = Math.round(total / seats / 5) * 5;
     if (t.emptyReturn) per = Math.max(5, Math.round(per * 0.6 / 5) * 5);
-    return { km: Math.round(road), total, per, seats, base: T.base, rate: T.perKm };
+    /* نوع الخدمة: الموتوسيكل أرخص لراكب واحد، والسيارة الخاصة أغلى لأنها لك وحدك */
+    const svc = t.service || "taxi";
+    let full = total;
+    if (svc === "moto") { full = Math.max(T.min, Math.round(total * 0.55 / 5) * 5); per = full; }
+    if (svc === "private") { full = Math.round(total * 1.35 / 5) * 5; per = full; }
+    return { km: Math.round(road), total: full, per, seats: svc === "taxi" ? seats : 1, base: T.base, rate: T.perKm, service: svc };
   }
 
   const Store = {
@@ -3580,6 +3585,7 @@ var qrcode = function() {
 
       <div class="section-title">خدمات سريعة</div>
       <div class="svc-grid">
+        <a class="svc" href="#/new"><span class="svc-ic">${icon("car", 22)}</span><b>موتوسيكل</b><small>سائقات فقط</small></a>
         <a class="svc" href="#/safety"><span class="svc-ic">${icon("shield", 22)}</span><b>الأمان</b><small>طوارئ ومشاركة الرحلة</small></a>
         <a class="svc" href="#/lines"><span class="svc-ic">${icon("car", 22)}</span><b>الميكروباص</b><small>خطوط وأسعار</small></a>
         <a class="svc" href="#/fair"><span class="svc-ic">${icon("wallet", 22)}</span><b>اعرف حقك</b><small>السعر العادل</small></a>
@@ -3620,7 +3626,7 @@ var qrcode = function() {
         <span class="tr-title">${esc(t.fromArea)} ← ${esc(t.toArea)}</span>
         <span class="tr-sub">${esc(shortWhen(t.date, t.time))}${t.womenOnly ? " • نساء فقط" : ""}${t.repeat && t.repeat !== "once" ? " • " + esc(repeatLabel(t.repeat)) : ""}</span>
       </span>
-      <span class="tr-price">${e.per ? num(e.per) + " ج" : ""}<small>للفرد</small></span>
+      <span class="tr-price">${e.per ? num(e.per) + " ج" : ""}<small>${t.service === "moto" ? "موتوسيكل" : t.service === "private" ? "خاصة" : "للفرد"}</small></span>
     </a>`;
   }
 
@@ -3781,6 +3787,10 @@ var qrcode = function() {
         <div class="field"><label>عدد الركاب</label>
           <select class="input" id="seats"><option value="2">2 (أنا وشخص آخر)</option><option value="3">3</option><option value="4">4</option></select>
         </div>
+        <div class="field"><label>نوع الخدمة</label>
+          <div class="seg" id="svcseg"><button type="button" data-s="taxi" class="on">تاكسي</button><button type="button" data-s="private">سيارة خاصة</button><button type="button" data-s="moto">موتوسيكل</button></div>
+          <p class="tiny" style="margin-top:6px" id="svchint">التاكسي: نتشارك السيارة ونقسم الأجرة. السيارة الخاصة: لك وحدك بسعر أعلى. الموتوسيكل: راكب واحد.</p>
+        </div>
         <div class="field"><label>نوع الرحلة</label>
           <div class="seg" id="women"><button data-w="0" class="${(P().gender === "f") ? "" : "on"}">عادي — للجميع</button><button data-w="1" class="${(P().gender === "f") ? "on" : ""}">نساء فقط</button></div>
           <p class="tiny" style="margin-top:6px">«نساء فقط» تعني سائقة وراكبات فقط. ${P().gender === "f" ? "مفعّل افتراضياً لحسابك لحماية النساء، ويمكنك تعديله." : "خيار متاح لكل المستخدمات."}</p>
@@ -3831,7 +3841,21 @@ var qrcode = function() {
       <p class="tiny" style="text-align:center;margin-top:10px">بالنشر أنت توافق على ظهور الرحلة للمستخدمين في المحافظة نفسها.</p>
     `, { title: "رحلة جديدة", sub: "من / إلى / متى", active: "#/new", noFab: true });
 
-    let role = "rider", women = (P().gender === "f"), emptyReturn = false;
+    let role = "rider", women = (P().gender === "f"), emptyReturn = false, service = "taxi";
+    const svcSeg = $("#svcseg");
+    if (svcSeg) svcSeg.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      service = b.dataset.s;
+      [...svcSeg.querySelectorAll("button")].forEach(x => x.classList.toggle("on", x === b));
+      const hint = $("#svchint");
+      if (service === "moto") {
+        if (P().gender === "f") { women = true; const wb = document.querySelector('#women [data-w="1"]'); if (wb) wb.classList.add("on"); const wb0 = document.querySelector('#women [data-w="0"]'); if (wb0) wb0.classList.remove("on"); }
+        if (hint) hint.textContent = "الموتوسيكل: راكب واحد، والأجرة أرخص. سائقات فقط مفعّل افتراضيًا للحسابات النسائية.";
+      } else if (service === "private") {
+        if (hint) hint.textContent = "السيارة الخاصة: لك وحدك، والأجرة أعلى من التاكسي بنحو الثلث.";
+      } else if (hint) hint.textContent = "التاكسي: نتشارك السيارة ونقسم الأجرة.";
+      const eb = $("#estbox"); if (eb) est();
+    };
     let prefs = [];
     $("#prefwrap").onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -3852,7 +3876,7 @@ var qrcode = function() {
       sel.innerHTML = areas(govId).map(a => `<option ${keep === a[0] ? "selected" : ""}>${esc(a[0])}</option>`).join("");
     }
     function est() {
-      const t = { fromGov: fgov.value, fromArea: farea.value, toGov: tgov.value, toArea: tarea.value, seats: $("#seats").value, emptyReturn };
+      const t = { fromGov: fgov.value, fromArea: farea.value, toGov: tgov.value, toArea: tarea.value, seats: $("#seats").value, emptyReturn, service };
       const e = Geo.estimate(t);
       const box = $("#estbox");
       if (e.total == null) { box.innerHTML = `<p class="muted">اختر المنطقتين لظهور السعر التقديري.</p>`; return; }
@@ -3930,7 +3954,7 @@ var qrcode = function() {
       const draft = {
         fromGov: fgov.value, fromArea: farea.value, toGov: tgov.value, toArea: tarea.value,
         date: $("#date").value || todayISO(), time: $("#time").value || nowHM(),
-        seats: Number($("#seats").value), note: $("#note").value.trim(),
+        seats: Number($("#seats").value), note: $("#note").value.trim(), service,
         name, phone, role, womenOnly: women, repeat: $("#repeat").value, emptyReturn, prefs,
         byUser: (Auth.current() || {}).id || null, forName, forPhone, bookedBy: forOther ? name : ""
       };
