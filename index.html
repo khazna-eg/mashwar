@@ -3339,19 +3339,19 @@ var qrcode = function() {
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(h));
   }
-  function silentSOS() {
+  function callToMe(t) {
     const tel = P().emergency;
+    if (!tel) { toast("حدّد رقم طوارئ العائلة أولاً"); location.hash = "#/me"; return; }
     const fire = (lat, lon) => {
-      const txt = "أحتاج مساعدة. أنا في مشوار عبر «مشوار مشترك»" + (lat ? ". موقعي الآن: https://maps.google.com/?q=" + lat + "," + lon : ".");
-      if (tel) window.open("https://wa.me/" + waPhone(tel) + "?text=" + encodeURIComponent(txt), "_blank");
-      setTimeout(() => { location.href = "tel:122"; }, 350);
-      const b = $("#silentSOS");
-      if (b) b.textContent = "جارٍ الاتصال…";
+      const txt = "اتصل بي الآن من فضلك — أنا في مشوار عبر «مشوار مشترك»" +
+        (t ? " (" + t.fromArea + " إلى " + t.toArea + ")" : "") +
+        (lat ? ". موقعي: https://maps.google.com/?q=" + lat + "," + lon : ".");
+      location.href = "https://wa.me/" + waPhone(tel) + "?text=" + encodeURIComponent(txt);
     };
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         pos => fire(pos.coords.latitude.toFixed(5), pos.coords.longitude.toFixed(5)),
-        () => fire(), { timeout: 4000 }
+        () => fire(), { timeout: 5000 }
       );
     } else fire();
   }
@@ -4761,9 +4761,9 @@ var qrcode = function() {
       </div>
 
       <div class="card" style="margin-top:12px">
-        <div class="row" style="gap:10px"><b style="font-size:15px">مكالمة طوارئ سرية</b></div>
-        <p class="tiny" style="margin:6px 0 12px">بضغطة واحدة: يرسل موقعك لرقم عائلتك على واتساب، ثم يفتح الاتصال بالشرطة 122 — دون صوت أو اهتزاز من التطبيق.</p>
-        <button class="btn btn-soft btn-block" id="silentSOS">مكالمة سرية الآن</button>
+        <div class="row" style="gap:10px"><b style="font-size:15px">اطلبي من عائلتك تتصل بك</b></div>
+        <p class="tiny" style="margin:6px 0 12px">بضغطة واحدة تروح رسالة واتساب لرقم عائلتك مكتوب فيها «اتصل بي الآن» ومعاها موقعك، فيتصلوا بك فعلاً.</p>
+        <button class="btn btn-soft btn-block" id="callMe">اطلبي منهم يتصلوا بي</button>
         ${p.emergency ? "" : `<p class="tiny" style="margin-top:8px;color:var(--danger)">لا يوجد رقم طوارئ للعائلة — <a href="#/me">أضفه من حسابي</a>.</p>`}
       </div>
 
@@ -4792,8 +4792,8 @@ var qrcode = function() {
       <div style="height:8px"></div>
     `, { title: "الأمان", sub: "طوارئ ومشاركة", active: "#/safety" });
 
-    const ss = $("#silentSOS");
-    if (ss) ss.onclick = () => silentSOS();
+    const ss = $("#callMe");
+    if (ss) ss.onclick = () => callToMe(last);
     const dt = $("#devToggle");
     if (dt) dt.onclick = () => {
       const on = P().devAlert !== false;
